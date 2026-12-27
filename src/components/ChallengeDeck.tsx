@@ -304,7 +304,14 @@ export function ChallengeDeck({
           </div>
         ) : null}
 
-        {shareStatus ? <p className="share-status" role="status">{shareStatus}</p> : null}
+        {shareStatus ? <div className="share-status" role="status">
+          {shareStatus.startsWith('共有URL: ') ? (
+            <label>URLを選んでコピーしてください
+              <textarea readOnly rows={3} style={{ width: '100%' }} value={shareStatus.slice('共有URL: '.length)}
+                onFocus={event => event.currentTarget.select()} />
+            </label>
+          ) : shareStatus}
+        </div> : null}
       </div>
     </section>
   )

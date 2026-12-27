@@ -436,15 +436,7 @@ function App() {
       await navigator.clipboard.writeText(url.toString())
       setShareStatus('共有URLをコピーしました。同じ崩れ方と問いを開けます。')
     } catch {
-      const copyField = document.createElement('textarea')
-      copyField.value = url.toString()
-      copyField.style.position = 'fixed'
-      copyField.style.opacity = '0'
-      document.body.append(copyField)
-      copyField.select()
-      const copied = document.execCommand('copy')
-      copyField.remove()
-      setShareStatus(copied ? '共有URLをコピーしました。' : `共有URL: ${url.toString()}`)
+      setShareStatus(`共有URL: ${url.toString()}`)
     }
   }
 
@@ -456,15 +448,7 @@ function App() {
       await navigator.clipboard.writeText(url)
       setLabShareStatus('この風・艇種・各コントロール値のURLをコピーしました。')
     } catch {
-      const copyField = document.createElement('textarea')
-      copyField.value = url
-      copyField.style.position = 'fixed'
-      copyField.style.opacity = '0'
-      document.body.append(copyField)
-      copyField.select()
-      const copied = document.execCommand('copy')
-      copyField.remove()
-      setLabShareStatus(copied ? 'この形のURLをコピーしました。' : `共有URL: ${url}`)
+      setLabShareStatus(`共有URL: ${url}`)
     }
   }
 
@@ -691,7 +675,7 @@ function App() {
 
       <footer>
         <span>TRIM NOTE / TRAINING BUILD 0.22.4</span>
-        <span className="footer-credit">Created by Dit-Lab.</span>
+        <span className="footer-credit">Created by Dit-Lab,(Daiki ITO)</span>
         <p>タック、ジャイブ、レース戦術を扱わず、420 / 470のセール形状づくりに集中しています。</p>
       </footer>
     </div>

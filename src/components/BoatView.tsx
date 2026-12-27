@@ -1736,7 +1736,14 @@ export function BoatView({
           <button type="button" className="geometry-share-button" onClick={onShareShape}>この形を共有 ↗</button>
         </div>
       </div>
-      {shareStatus ? <p className="geometry-share-status" role="status">{shareStatus}</p> : null}
+      {shareStatus ? <div className="geometry-share-status" role="status">
+          {shareStatus.startsWith('共有URL: ') ? (
+            <label>URLを選んでコピーしてください
+              <textarea readOnly rows={3} style={{ width: '100%' }} value={shareStatus.slice('共有URL: '.length)}
+                onFocus={event => event.currentTarget.select()} />
+            </label>
+          ) : shareStatus}
+        </div> : null}
 
       <div className={`geometry-stage${expandedView ? ` is-expanded is-expanded-${expandedView}` : ''}`}>
         {(['top', 'side', 'aft'] as const).map((view) => (

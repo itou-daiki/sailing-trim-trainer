@@ -1,3 +1,4 @@
+import { WIND_ANGLE, WIND_SPEED } from './course'
 import { applyControlChange, targetControls } from './trimModel'
 import type { BoatClass, ControlKey, TrimControls } from './types'
 
@@ -15,7 +16,7 @@ const CLASS_CONTROLS: Record<BoatClass, ControlKey[]> = {
 }
 
 function numberInRange(value: string | null, min: number, max: number) {
-  if (value === null || value.trim() === '') return undefined
+  if (value === null || !/^\d+$/.test(value)) return undefined
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed < min || parsed > max) return undefined
   return parsed
@@ -23,16 +24,20 @@ function numberInRange(value: string | null, min: number, max: number) {
 
 export function parseLabSnapshot(search: string): LabSnapshot | undefined {
   const params = new URLSearchParams(search)
+  for (const key of ['mode', 'boat', 'twa', 'tws']) {
+    if (params.getAll(key).length !== 1) return undefined
+  }
   if (params.get('mode') !== 'lab') return undefined
 
   const rawBoat = params.get('boat')
   if (rawBoat !== '420' && rawBoat !== '470') return undefined
-  const angle = numberInRange(params.get('twa'), 40, 160)
-  const windSpeed = numberInRange(params.get('tws'), 4, 22)
+  const angle = numberInRange(params.get('twa'), WIND_ANGLE.min, WIND_ANGLE.max)
+  const windSpeed = numberInRange(params.get('tws'), WIND_SPEED.min, WIND_SPEED.max)
   if (angle === undefined || windSpeed === undefined) return undefined
 
   let controls = targetControls(rawBoat, angle, windSpeed)
   for (const key of [...COMMON_CONTROLS, ...CLASS_CONTROLS[rawBoat]]) {
+    if (params.getAll(key).length !== 1) return undefined
     const value = numberInRange(params.get(key), 0, 100)
     if (value === undefined) return undefined
     controls = applyControlChange(controls, key, Math.round(value))

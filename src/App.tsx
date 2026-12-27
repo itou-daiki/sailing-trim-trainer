@@ -59,6 +59,8 @@ function initialSetup() {
   return {
     challenge,
     shared,
+    invalidLink: typeof window !== 'undefined' && !shared && !requestedChallenge &&
+      ['mode', 'challenge'].some((key) => new URLSearchParams(window.location.search).has(key)),
     workspaceMode,
     boat,
     angle,
@@ -236,6 +238,7 @@ function App() {
   }
 
   const changeBoat = (nextBoat: BoatClass) => {
+    if (nextBoat === boat || challengeMode) return
     const nextControls = targetControls(nextBoat, angle, windSpeed)
     setBoat(nextBoat)
     setControls(nextControls)
@@ -244,13 +247,10 @@ function App() {
     setCourseNotice(
       `${BOATS[nextBoat].name}へ切り替えました。現在の風に合う基準トリムから始めます。`,
     )
-    if (phase === 'practice') {
-      setMoveFeedback(`チャレンジ指定は${activeChallenge.boat}です。戻すか、チャレンジをやり直してください。`)
-    }
   }
 
   const changeCourse = (nextAngle: number) => {
-    if (nextAngle === angle) return
+    if (nextAngle === angle || challengeMode) return
     const before = courseName(angle)
     const after = courseName(nextAngle)
     setAngle(nextAngle)
@@ -259,21 +259,16 @@ function App() {
     setCourseNotice(
       `${before}から${after}へ変更。艇速を含む見かけ風へ基本角度が追従しました。深さ・位置・ツイストを作り直します。`,
     )
-    if (phase === 'practice' && nextAngle !== activeChallenge.setup.angle) {
-      setMoveFeedback(`指定条件は真風角${activeChallenge.setup.angle}°です。条件を変えた試行は自由練習として扱います。`)
-    }
   }
 
   const changeWind = (nextWind: number) => {
+    if (nextWind === windSpeed || challengeMode) return
     setWindSpeed(nextWind)
     establishActionOrder(boat, angle, nextWind, controls)
     resetShapeHistory(controls)
     setCourseNotice(
       `風速を${nextWind} ktへ変更。見かけ風とブーム角も再計算しました。次にドラフト深さ・位置・ツイストの差を見ます。`,
     )
-    if (phase === 'practice' && nextWind !== activeChallenge.setup.windSpeed) {
-      setMoveFeedback(`指定条件は${activeChallenge.setup.windSpeed} ktです。条件を戻すと到達判定が再開します。`)
-    }
   }
 
   const beginControlChange = (control: ControlKey) => {
@@ -301,7 +296,7 @@ function App() {
     setComparisonMode('previous')
     setControls(nextControls)
 
-    if (phase !== 'practice') return
+    if (!challengeMode || phase !== 'practice') return
 
     const nextResult = calculateTrim(boat, angle, windSpeed, nextControls)
     const nextActionOrder = establishedActionOrder.length > 0 && displayedActions.length > 0
@@ -356,7 +351,7 @@ function App() {
     setLastMove(undefined)
     setComparisonMode('target')
     setLabShareStatus('')
-    if (phase === 'practice') {
+    if (challengeMode && phase === 'practice') {
       setAssisted(true)
       setMoveFeedback('基準形を表示しました。自動で完了にはしません。形を観察した後、もう一度チャレンジしてください。')
     }
@@ -388,6 +383,7 @@ function App() {
 
   const enterFreeLab = () => {
     const nextControls = targetControls(boat, angle, windSpeed)
+    resetAttemptState()
     setWorkspaceMode('free')
     setControls(nextControls)
     establishActionOrder(boat, angle, windSpeed, nextControls)
@@ -525,21 +521,20 @@ function App() {
           role="tabpanel"
           aria-labelledby={`${workspaceTab}-tab`}
         >
+        {initial.invalidLink && <p role="status">共有条件を読み込めなかったため、自由練習の初期条件で開きました。</p>}
         <section className="lesson-brief" aria-labelledby="lesson-title">
           <div>
             <span className="lesson-kicker">{workspaceMode === 'shared' ? `SHARED SHAPE / ${boat}` : workspaceMode === 'free' ? `FREE SHAPE LAB / ${boat}` : `TODAY'S QUESTION / ${activeChallenge.boat}`}</span>
-            <h1 id="lesson-title">{workspaceMode === 'shared' ? `${boat}・${windSpeed} kt・TWA ${angle}°の形を同じ条件で比較する` : workspaceMode === 'free' ? '風を変え、形状コントロールの効き方を自由に確かめる' : activeChallenge.question}</h1>
+            <h1 id="lesson-title">{workspaceMode === 'shared' ? `${boat}・${windSpeed} kt・TWA ${angle}°の形を同じ条件で比較する` : workspaceMode === 'free' ? '風とセールの形を比べる' : activeChallenge.question}</h1>
           </div>
           <p>
             {workspaceMode === 'shared'
               ? '艇種・風・形状コントロールを共有URLから復元しました。一本動かし、操作前との差を話し合えます。'
               : workspaceMode === 'free'
-                ? '艇速を含む見かけ風へ基本角度が自動追従。深さ・最大位置・ツイストの変化へ集中できます。'
+                ? 'まずバングを動かし、セール上部のねじれを「操作前」と比べてみましょう。'
               : '基本角度は見かけ風へ自動追従し、艇の姿勢は最適に保ちます。形を予想し、一本動かし、断面と速度で確かめます。'}
           </p>
-          <div className="lesson-loop" aria-label="学習の流れ">
-            <span>予想</span><i>→</i><span>動かす</span><i>→</i><span>形を見る</span><i>→</i><span>形で説明</span>
-          </div>
+          {!challengeMode && <a className="controls-link" href="#trim-controls">トリム操作へ ↓</a>}
         </section>
 
         {challengeMode ? (
@@ -617,7 +612,13 @@ function App() {
               <MetricsRail result={result} />
             </div>
 
-            <div className="live-control-column">
+            <div className="live-control-column" id="trim-controls" tabIndex={-1}>
+              <a className="controls-link return-to-boat" href="#boat-view-title">三面図に戻る ↑</a>
+              {challengeMode && (
+                <a className="controls-link" href="#challenge-title">
+                  {phase === 'reflect' ? '目標に到達・根拠を選ぶ ↑' : phase === 'preview' ? '予想を選んで実験を始める ↑' : '課題とヒントへ ↑'}
+                </a>
+              )}
               <div className="workbench-cue" aria-hidden="true">
                 <span>一本動かす</span>
                 <i>↔</i>
@@ -639,7 +640,7 @@ function App() {
                 efficiency={result.metrics.efficiency}
                 actions={displayedActions}
                 mode={previewingChallenge ? 'observe' : 'guide'}
-                onShowBaseline={tryBaseline}
+                onShowBaseline={controlLocked ? undefined : tryBaseline}
               />
             </div>
           </div>

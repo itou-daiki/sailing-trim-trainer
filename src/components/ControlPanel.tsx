@@ -185,20 +185,20 @@ export function ControlPanel({
           <span className="section-index">C</span>
           <div>
             <p>TRIM CONTROLS</p>
-            <h2 id="controls-title">優先番号を見て一本ずつ動かす</h2>
+            <h2 id="controls-title">トリム操作</h2>
           </div>
         </div>
-        <div className="target-key">{locked ? '予想後に操作できます' : <><i />細い印＝基準位置</>}</div>
+        <div className="target-key">{locked ? '課題の条件を固定中' : <><i />細い印＝基準位置</>}</div>
       </div>
 
       <p className="automatic-scope">
         <strong>自動で最適：</strong>見かけ風に連動するメイン／ジブ基本角度・乗員バランス・センターボード
       </p>
       <ControlGroup
-        name="SHAPE CONTROLS"
+        name="調整する順番"
         note={locked
-          ? 'まず三面図を観察。選択肢に答えてから解除します。'
-          : '操作位置は固定。優先番号と完了表示だけが更新されます。'}
+          ? '課題の設問を確認してください。'
+          : '優先番号に沿って一本ずつ動かします。'}
         sliders={available}
         controls={controls}
         targets={targets}

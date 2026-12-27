@@ -12,14 +12,13 @@ type MastheadProps = {
 export function Masthead({ boat, lesson, lessonTitle, locked = false, onBoatChange }: MastheadProps) {
   return (
     <header className="masthead">
+      <a className="dit-lab" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）">
+        <img src={`${import.meta.env.BASE_URL}dit-lab.png`} alt="" />
+      </a>
       <a className="brand" href="#top">
-        <span className="brand-mark" aria-hidden="true">
-          <span />
-        </span>
         <span>
           <strong>TRIM NOTE</strong>
-          <small>420 / 470 SAIL LAB</small>
-          <small className="brand-credit">Created by Dit-Lab.</small>
+          <small>420・470 セールトリム練習</small>
         </span>
       </a>
 

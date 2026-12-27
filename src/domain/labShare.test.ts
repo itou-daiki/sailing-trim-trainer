@@ -31,6 +31,16 @@ describe('shape lab sharing', () => {
     expect(url).not.toContain('challenge=')
   })
 
+  it.each(['twa=151', 'twa=44.5', 'tws=19', 'tws=5.5', 'vang=0x11', 'vang=10&vang=99'])(
+    'rejects shared values the sliders cannot represent unambiguously (%s)',
+    (value) => {
+      const query = 'mode=lab&boat=420&twa=45&tws=8&vang=20&cunningham=40&outhaul=10&chock=50&jibHeight=20'
+      const field = value.split('=')[0]
+      expect(parseLabSnapshot(query)).toBeDefined()
+      expect(parseLabSnapshot(query.replace(new RegExp(field + '=\\d+'), value))).toBeUndefined()
+    },
+  )
+
   it('rejects incomplete or out-of-range shared conditions', () => {
     expect(parseLabSnapshot('?mode=lab&boat=420&twa=45&tws=8')).toBeUndefined()
     expect(parseLabSnapshot('?mode=lab&boat=420&twa=999&tws=8')).toBeUndefined()

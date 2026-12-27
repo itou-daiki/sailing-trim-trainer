@@ -6,7 +6,7 @@ type CoachPanelProps = {
   efficiency: number
   actions: TrimAction[]
   mode?: 'observe' | 'guide'
-  onShowBaseline: () => void
+  onShowBaseline?: () => void
 }
 
 export function CoachPanel({
@@ -130,11 +130,15 @@ export function CoachPanel({
         </dl>
       </details>
 
-      <button type="button" className="baseline-button" onClick={onShowBaseline}>
-        基準トリムを試す
-        <span aria-hidden="true">→</span>
-      </button>
-      <p className="baseline-note">正解は一点ではありません。これは比較用の出発点です。</p>
+      {onShowBaseline && (
+        <>
+          <button type="button" className="baseline-button" onClick={onShowBaseline}>
+            基準トリムを試す
+            <span aria-hidden="true">→</span>
+          </button>
+          <p className="baseline-note">正解は一点ではありません。これは比較用の出発点です。</p>
+        </>
+      )}
     </aside>
   )
 }

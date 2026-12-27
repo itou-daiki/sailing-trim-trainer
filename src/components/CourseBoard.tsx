@@ -1,4 +1,4 @@
-import { courseName } from '../domain/course'
+import { courseName, WIND_ANGLE, WIND_SPEED } from '../domain/course'
 
 type CourseBoardProps = {
   angle: number
@@ -64,7 +64,8 @@ export function CourseBoard({
           <button
             key={course.angle}
             type="button"
-            className={Math.abs(angle - course.angle) < 10 ? 'is-active' : ''}
+            className={angle === course.angle ? 'is-active' : ''}
+            aria-pressed={angle === course.angle}
             disabled={locked}
             onClick={() => onCourseChange(course.angle)}
           >
@@ -83,13 +84,13 @@ export function CourseBoard({
         <input
           id="wind-angle"
           type="range"
-          min="40"
-          max="150"
+          min={WIND_ANGLE.min}
+          max={WIND_ANGLE.max}
           value={angle}
           disabled={locked}
           onInput={(event) => onCourseChange(Number(event.currentTarget.value))}
         />
-        <small><span>上る</span><span>ベアする</span></small>
+        <small><span>上る（風上）</span><span>ベア（風下）</span></small>
       </label>
 
       <label className="field-range" htmlFor="wind-speed">
@@ -100,14 +101,14 @@ export function CourseBoard({
         <input
           id="wind-speed"
           type="range"
-          min="4"
-          max="18"
+          min={WIND_SPEED.min}
+          max={WIND_SPEED.max}
           step="1"
           value={windSpeed}
           disabled={locked}
           onInput={(event) => onWindChange(Number(event.currentTarget.value))}
         />
-        <small><span>LIGHT</span><span>FRESH</span></small>
+        <small><span>弱い</span><span>強い</span></small>
       </label>
 
       <p className="course-rule">

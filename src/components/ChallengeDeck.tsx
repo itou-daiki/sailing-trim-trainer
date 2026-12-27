@@ -135,7 +135,7 @@ export function ChallengeDeck({
                   type="button"
                   className={challenge.id === active.id ? 'is-active' : ''}
                   aria-current={challenge.id === active.id ? 'step' : undefined}
-                  onClick={() => onSelect(challenge.id)}
+                  onClick={() => { if (challenge.id !== active.id) onSelect(challenge.id) }}
                 >
                   <span>{String(challenge.order).padStart(2, '0')}</span>
                   <span><strong>{challenge.title}</strong><small>{CHALLENGE_STAGE_LABELS[challenge.stage]} · {challenge.boat} / {challenge.band}</small></span>
@@ -231,12 +231,14 @@ export function ChallengeDeck({
               <div><span>MOVES</span><strong>{moveCount}<small> / 目安 {active.moveBudget}</small></strong></div>
             </div>
             <p className="move-feedback">{moveFeedback || '下のコントロールを一本だけ動かし、三面図と艇速の変化を見ます。'}</p>
+            <a className="controls-link" href="#trim-controls">トリム操作へ ↓</a>
             <div className="hint-line">
               {hintLevel > 0 ? (
                 <p><span>HINT {hintLevel}</span>{active.hints[hintLevel - 1]}</p>
               ) : (
                 <p><span>NO HINT</span>迷ったら、見る場所だけを一つ示します。</p>
               )}
+              <button type="button" onClick={onRetry}>やり直す</button>
               <button type="button" onClick={onHint} disabled={hintLevel >= active.hints.length}>
                 {hintLevel === 0 ? '観察ヒント' : hintLevel < active.hints.length ? 'もう一段ヒント' : 'ヒント表示済み'}
               </button>

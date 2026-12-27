@@ -1714,8 +1714,8 @@ export function BoatView({
         <div className="section-heading light-heading">
           <span className="section-index">B</span>
           <div>
-            <p>SAIL SCAN METHOD / THREE STRIPES / ONE CHANGE AT A TIME</p>
-            <h2 id="boat-view-title">{boat}のセールシェイプを、正しい位置と順番で確認する</h2>
+            <p>上・横・後ろから比べる</p>
+            <h2 id="boat-view-title">{boat}のセール形状</h2>
           </div>
         </div>
         <div className="geometry-head-tools">

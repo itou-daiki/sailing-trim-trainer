@@ -25,9 +25,9 @@ import {
   HULL_SPECIFICATIONS,
   type HullPoint,
 } from '../domain/hullGeometry'
-import { focusForControl } from '../domain/shapeComparison'
-import type { ControlMove } from '../domain/shapeComparison'
-import { CONTROL_EFFECTS, CONTROL_LABELS, outhaulEaseMillimeters } from '../domain/trimModel'
+import { deltaReading, LEVEL_LABELS, stripeReadings } from '../domain/shapeComparison'
+import type { ComparisonMode, ControlMove, ShapeFocus as Focus } from '../domain/shapeComparison'
+import { ACTION_DIRECTIONS, CONTROL_LABELS, outhaulEaseMillimeters } from '../domain/trimModel'
 import type {
   ProjectedPoint,
   ProjectedSurface,
@@ -55,19 +55,17 @@ type BoatViewProps = {
   result: TrimResult
   previousResult: TrimResult
   courseNotice: string
-  focusControl?: ControlKey
+  active: Focus
+  automatic: boolean
+  onFocusChange: (focus: Focus | null) => void
   comparisonMode: ComparisonMode
-  hasPrevious: boolean
   lastMove?: ControlMove
   shareStatus: string
   onComparisonModeChange: (mode: ComparisonMode) => void
   onShareShape: () => void
 }
 
-export type ComparisonMode = 'previous' | 'target'
 type AftDisplayMode = 'shape' | 'boat'
-
-type Focus = { sail: 'main' | 'jib'; level: SailLevel }
 
 const AFT_SHAPE_LENS_SCALE = 3
 
@@ -93,12 +91,6 @@ const VIEW_META: Record<
     title: '実艇後方／奥行きベンド',
     note: '真後ろで重なる前後ベンドを、上・中・下の奥行き量で読む',
   },
-}
-
-const LEVEL_LABELS: Record<SailLevel, string> = {
-  upper: '上部 75%',
-  middle: '中部 50%',
-  lower: '下部 25%',
 }
 
 type Mapper = (point: { x: number; y: number }) => { x: number; y: number }
@@ -1298,32 +1290,26 @@ function SectionInspector({
   )
 }
 
-function deltaReading(
-  value: number,
-  unit: string,
-  positive: string,
-  negative: string,
-  threshold: number,
-) {
-  if (Math.abs(value) < threshold) return { value: '≈ 0', direction: 'ほぼ不変' }
-  return {
-    value: `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}${unit}`,
-    direction: value > 0 ? positive : negative,
-  }
+function stripeChanges(before: StripeMeasurement, after: StripeMeasurement, level: SailLevel, mode: ComparisonMode) {
+  return stripeReadings({
+    level,
+    draftDepthPoints: (after.draftDepth - before.draftDepth) * 100,
+    draftPositionPoints: (after.draftPosition - before.draftPosition) * 100,
+    twistDegrees: after.twist - before.twist,
+  }, mode)
 }
 
-function stripeChanges(before: StripeMeasurement, after: StripeMeasurement) {
-  return [
-    deltaReading((after.draftDepth - before.draftDepth) * 100, 'pt', '深くなった', '浅くなった', 0.05),
-    deltaReading((after.draftPosition - before.draftPosition) * 100, 'pt', '後ろへ移動', '前へ移動', 0.05),
-    deltaReading(after.twist - before.twist, '°', '開いた', '閉じた', 0.05),
-  ]
+function moveDescription({ control, from, to, released }: ControlMove) {
+  const direction = ACTION_DIRECTIONS[control][to > from ? 'increase' : 'decrease']
+  const action = `${CONTROL_LABELS[control]}を${direction} ${formatMovePosition(control, from)} → ${formatMovePosition(control, to)}`
+  return released ? `${action}（${CONTROL_LABELS[released.control]} ${released.from} → 0 も含む）` : action
 }
 
 function StripeComparison({
-  active, actual, reference, mode, move, onSelect,
+  active, actual, reference, mode, move, conditions, onSelect,
 }: {
   active: Focus
+  conditions: string
   actual: RigSurfaces
   reference: RigSurfaces
   mode: ComparisonMode
@@ -1345,11 +1331,10 @@ function StripeComparison({
         <a href="#trim-controls">操作へ ↓</a>
       </header>
       <p className="stripe-action">
+        <span>{conditions} ｜ 現在 − {label}</span>
         {mode === 'previous' && move
-          ? <><strong>{CONTROL_LABELS[move.control]} {formatMovePosition(move.control, move.from)} → {formatMovePosition(move.control, move.to)}</strong>
-            {move.released && <strong>（{CONTROL_LABELS[move.released.control]} {move.released.from} → 0 も含む）</strong>}
-            {' '}{CONTROL_EFFECTS[move.control]}</>
-          : '今の風での目安です。一本動かすと操作前との差に切り替わります。'}
+          ? <strong>{moveDescription(move)}</strong>
+          : move ? '「操作前」で直前の操作と比べられます。' : '一本動かすと、今の設定が「操作前」になります。'}
       </p>
       <table>
         <thead>
@@ -1359,6 +1344,7 @@ function StripeComparison({
           {(['upper', 'middle', 'lower'] as const).map(level => {
             const before = measureStripe(reference[sail], level)
             const after = measureStripe(actual[sail], level)
+            const { depth, position, twist } = stripeChanges(before, after, level, mode)
             const selected = active.level === level
             return (
               <tr key={level} className={selected ? 'is-selected' : undefined}>
@@ -1376,10 +1362,10 @@ function StripeComparison({
                     <circle className={`stripe-current is-${sail}`} {...peak(after)} r="6" />
                   </svg>
                 </td>
-                {stripeChanges(before, after).map(({ value, direction }, index) => (
+                {[depth, position, twist].map(({ value, direction }, index) => (
                   <td key={index}>
                     <strong>{value}</strong>
-                    <small>{index === 2 && level === 'lower' ? '基点' : direction}</small>
+                    <small>{direction}</small>
                   </td>
                 ))}
               </tr>
@@ -1387,7 +1373,7 @@ function StripeComparison({
           })}
         </tbody>
       </table>
-      <p>前縁から最も深い点までが最大位置。pt は割合の差です。ねじれは下部を 0° とし、断面は幅をそろえて重ねています。</p>
+      <p>断面は同じ幅で重ね、最大位置は前縁から測ります。pt は割合の差、ねじれは下部が基点。≈ 0 は表示上、方向を判別できません。</p>
     </section>
   )
 }
@@ -1559,7 +1545,7 @@ function BeforeAfterBench({
   )
   const beforeMastBendMm = mastBendMillimeters(boat, beforeMastBend)
   const afterMastBendMm = mastBendMillimeters(boat, afterMastBend)
-  const [depth, position, twist] = stripeChanges(beforeReading, afterReading)
+  const { depth, position, twist } = stripeChanges(beforeReading, afterReading, active.level, 'previous')
   const mastBend = deltaReading(
     afterMastBendMm - beforeMastBendMm,
     ' mm',
@@ -1575,13 +1561,13 @@ function BeforeAfterBench({
   return (
     <section className="before-after-bench" aria-labelledby="change-trace-title">
       <p className="change-trace-announcement" aria-live="polite" aria-atomic="true">
-        {`${CONTROL_LABELS[move.control]}。操作前${formatMovePosition(move.control, move.from)}、操作後${formatMovePosition(move.control, move.to)}。${focusLabel}は、深さ${depth.direction}、最大位置${position.direction}、ツイスト${twist.direction}。マストの曲がりは${mastBend.direction}。`}
+        {`${moveDescription(move)}。${focusLabel}は、深さ${depth.direction}、最大位置${position.direction}、ツイスト${twist.direction}。マストの曲がりは${mastBend.direction}。`}
       </p>
       <header className="change-trace-head">
         <span>CHANGE TRACE / 操作前後</span>
-        <h3 id="change-trace-title">{CONTROL_LABELS[move.control]}で、{focusLabel}はどう変わった？</h3>
+        <h3 id="change-trace-title">{move.released ? '前後プラーの切替' : CONTROL_LABELS[move.control]}で、{focusLabel}はどう変わった？</h3>
         <p>左は操作開始時のまま固定。右は現在の形です。</p>
-        <small>{formatMovePosition(move.control, move.from)} → {formatMovePosition(move.control, move.to)}</small>
+        <small>{moveDescription(move)}</small>
       </header>
 
       <div className="change-trace-comparison">
@@ -1698,19 +1684,17 @@ export function BoatView({
   result,
   previousResult,
   courseNotice,
-  focusControl,
+  active,
+  automatic,
+  onFocusChange,
   comparisonMode,
-  hasPrevious,
   lastMove,
   shareStatus,
   onComparisonModeChange,
   onShareShape,
 }: BoatViewProps) {
-  const suggestedFocus = focusForControl(focusControl)
-  const [inspectionFocus, setInspectionFocus] = useState<Focus | null>(null)
   const [aftDisplayMode, setAftDisplayMode] = useState<AftDisplayMode>('boat')
   const [expandedView, setExpandedView] = useState<ProjectionView | null>(null)
-  const active = inspectionFocus ?? suggestedFocus
   const actualSurfaces = useMemo(
     () => buildRigSurfaces(boat, result.actual),
     [boat, result.actual],
@@ -1760,7 +1744,7 @@ export function BoatView({
             <span><i className={`legend-reference is-${comparisonMode}`} />{referenceLabel}</span>
           </div>
           <div className="geometry-compare-switch" aria-label="三面図と断面に重ねる形">
-            <button type="button" title="三面図と断面に操作前の形を重ねる" className={comparisonMode === 'previous' ? 'is-active' : ''} disabled={!hasPrevious} aria-pressed={comparisonMode === 'previous'} onClick={() => onComparisonModeChange('previous')}>操作前</button>
+            <button type="button" title="三面図と断面に操作前の形を重ねる" className={comparisonMode === 'previous' ? 'is-active' : ''} disabled={!lastMove} aria-pressed={comparisonMode === 'previous'} onClick={() => onComparisonModeChange('previous')}>操作前</button>
             <button type="button" title="三面図と断面に基準形を重ねる" className={comparisonMode === 'target' ? 'is-active' : ''} aria-pressed={comparisonMode === 'target'} onClick={() => onComparisonModeChange('target')}>基準形</button>
           </div>
           <button type="button" className="geometry-share-button" onClick={onShareShape}>この形を共有 ↗</button>
@@ -1808,17 +1792,18 @@ export function BoatView({
 
       <StripeComparison
         active={active}
+        conditions={`${boat}・真風 ${angle}° / ${windSpeed} kt`}
         actual={actualSurfaces}
         reference={referenceSurfaces}
         mode={comparisonMode}
         move={lastMove}
-        onSelect={setInspectionFocus}
+        onSelect={onFocusChange}
       />
       <ShapeCheckRail
         active={active}
-        automatic={inspectionFocus === null}
-        onActiveChange={setInspectionFocus}
-        onAutomatic={() => setInspectionFocus(null)}
+        automatic={automatic}
+        onActiveChange={onFocusChange}
+        onAutomatic={() => onFocusChange(null)}
       />
 
       <details className="measurement-detail">

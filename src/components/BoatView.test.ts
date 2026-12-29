@@ -20,9 +20,10 @@ function renderBoatView(move?: ControlMove, focus?: ShapeFocus, reference: 'prev
     result: after,
     previousResult: before,
     courseNotice: '一本動かすと比較できます。',
-    focusControl: focus?.sail === 'main' && focus.level === 'upper' ? 'vang' : 'cunningham',
+    active: focus ?? { sail: 'main', level: 'middle' },
+    automatic: !focus,
+    onFocusChange: () => undefined,
     comparisonMode: reference,
-    hasPrevious: Boolean(move),
     lastMove: move,
     shareStatus: '',
     onComparisonModeChange: () => undefined,
@@ -36,6 +37,8 @@ describe('teaching-oriented before and after comparison', () => {
     const focus = { sail: 'main', level: 'upper' } as const
     const target = renderBoatView(move, focus, 'target')
     expect(target).toContain('メインの基準形との差')
+    expect(target).toContain('現在 − 基準形')
+    expect(target).not.toContain('閉じた')
     expect(target.match(/class="stripe-reference is-target"/g)).toHaveLength(3)
     expect(target).toContain('MEASURED SECTION')
     expect(target).not.toContain('CHANGE TRACE / 操作前後')
@@ -48,6 +51,8 @@ describe('teaching-oriented before and after comparison', () => {
     )
 
     expect(markup).toContain('メインの操作前との差')
+    expect(markup).toContain('バングを引く')
+    expect(markup).toContain('現在 − 操作前')
     expect(markup.match(/class="stripe-reference is-previous"/g)).toHaveLength(3)
     expect(markup).toContain('下部 25%')
     expect(markup).toContain('中部 50%')

@@ -413,7 +413,7 @@ function controlErrors(
   }))
 }
 
-const ACTION_DIRECTIONS: Record<
+export const ACTION_DIRECTIONS: Record<
   ControlKey,
   { increase: string; decrease: string }
 > = {

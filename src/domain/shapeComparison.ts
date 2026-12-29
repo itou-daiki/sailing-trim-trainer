@@ -8,6 +8,14 @@ import type {
 
 export type ShapeFocus = { sail: 'main' | 'jib'; level: SailLevel }
 
+export type ComparisonMode = 'previous' | 'target'
+
+export const LEVEL_LABELS: Record<SailLevel, string> = {
+  upper: '上部 75%',
+  middle: '中部 50%',
+  lower: '下部 25%',
+}
+
 export type ControlMove = {
   control: ControlKey
   from: number
@@ -68,10 +76,10 @@ export function focusForControl(control?: ControlKey): ShapeFocus {
 export function compareShapeChange(
   before: TrimResult,
   after: TrimResult,
-  control: ControlKey,
+  focus: ShapeFocus,
+  mode: ComparisonMode = 'previous',
 ): ShapeDelta {
-  const focus = focusForControl(control)
-  const beforeSail = before.actual[focus.sail]
+  const beforeSail = (mode === 'previous' ? before.actual : after.target)[focus.sail]
   const afterSail = after.actual[focus.sail]
   const beforeSection = beforeSail.sections[focus.level]
   const afterSection = afterSail.sections[focus.level]
@@ -86,17 +94,44 @@ export function compareShapeChange(
   }
 }
 
-export function moveSummary(before: TrimResult, after: TrimResult, move: ControlMove) {
-  const delta = compareShapeChange(before, after, move.control)
-  const height = { upper: '上部', middle: '中部', lower: '下部' }[delta.level]
-  const twist = move.control === 'vang' || delta.sail === 'jib'
-  const position = move.control === 'cunningham'
-  const value = twist ? delta.twistDegrees : position ? delta.draftPositionPoints : delta.draftDepthPoints
+export function deltaReading(value: number, unit: string, positive: string, negative: string, threshold = 0.05) {
+  // Keep mesh measurements and model values on the same side of a rounding boundary.
+  const magnitude = Math.abs(value) + 1e-10
+  if (magnitude < threshold) return { value: '≈ 0', direction: '判別困難' }
+  return {
+    value: `${value > 0 ? '+' : '−'}${magnitude.toFixed(1)}${unit}`,
+    direction: value > 0 ? positive : negative,
+  }
+}
+
+export function stripeReadings(
+  delta: Pick<ShapeDelta, 'level' | 'draftDepthPoints' | 'draftPositionPoints' | 'twistDegrees'>,
+  mode: ComparisonMode,
+) {
+  const target = mode === 'target'
+  return {
+    depth: deltaReading(delta.draftDepthPoints, 'pt', target ? '深い' : '深くなった', target ? '浅い' : '浅くなった'),
+    position: deltaReading(delta.draftPositionPoints, 'pt', target ? '後ろ寄り' : '後ろへ移動', target ? '前寄り' : '前へ移動'),
+    twist: delta.level === 'lower'
+      ? { value: '0°', direction: '基点' }
+      : deltaReading(delta.twistDegrees, '°', target ? '大きい' : '開いた', target ? '小さい' : '閉じた'),
+  }
+}
+
+export function moveSummary(
+  before: TrimResult,
+  after: TrimResult,
+  move: ControlMove,
+  focus: ShapeFocus,
+  mode: ComparisonMode,
+) {
+  const readings = stripeReadings(compareShapeChange(before, after, focus, mode), mode)
+  const sail = focus.sail === 'jib' ? 'ジブ' : 'メイン'
+  const section = `${sail}${LEVEL_LABELS[focus.level]}`
+  const twist = move.control === 'vang' || (focus.sail === 'jib' && focus.level !== 'lower')
+  if (twist && focus.level === 'lower') return `${section}はねじれの基点`
+  const position = move.control === 'cunningham' && focus.sail === 'main'
   const metric = twist ? 'ねじれ' : position ? '最大位置' : '深さ'
-  const direction = twist ? ['閉じた', '開いた'] : position ? ['前へ', '後ろへ'] : ['浅く', '深く']
-  const reading = Math.abs(value) < 0.05
-    ? 'ほぼ不変'
-    : `${Math.abs(value).toFixed(1)}${twist ? '°' : 'pt'} ${direction[value < 0 ? 0 : 1]}`
-  const sail = delta.sail === 'jib' ? 'ジブ' : 'メイン'
-  return `${sail}${height}の${metric} ${reading}`
+  const reading = twist ? readings.twist : position ? readings.position : readings.depth
+  return `${section}の${metric} ${reading.value} ${reading.direction}`
 }

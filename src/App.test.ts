@@ -14,8 +14,23 @@ describe('workspace tabs', () => {
     expect(markup).toContain('共有時の設定に戻す')
     expect(markup).toContain('420・真風 45° / 9 kt')
     expect(markup).toContain('くさび 10 mm')
+    expect(markup).toContain('メイン・下部 25%の断面')
     expect(markup).toContain('7.5 mm')
     expect(markup).toContain('風を固定して一本だけ試す')
+  })
+
+  it('opens a shared 470 on the puller stripe without suggesting a move has already happened', () => {
+    vi.stubGlobal('window', { location: {
+      search: '?mode=lab&boat=470&twa=45&tws=15&vang=50&cunningham=20&outhaul=70&forePuller=35&aftPuller=0&jibLeadForeAft=50',
+    } })
+    const markup = renderToStaticMarkup(createElement(App))
+    const stripes = markup.slice(markup.indexOf('id="stripe-comparison"'), markup.indexOf('class="shape-check-rail"'))
+    expect(stripes).toContain('470・真風 45° / 15 kt')
+    expect(stripes).toContain('基準形との差')
+    expect(stripes).toContain('後ろ寄り')
+    expect(stripes).not.toMatch(/なった|移動|閉じた|開いた/)
+    expect(markup).toContain('メイン・中部 50%の断面')
+    expect(markup).toMatch(/<button[^>]+disabled=""[^>]*>操作前<\/button>/)
   })
 
   it('starts in the free-practice tab without stacking problem scenes below it', () => {

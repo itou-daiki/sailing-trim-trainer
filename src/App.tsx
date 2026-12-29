@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { BoatView } from './components/BoatView'
-import type { ComparisonMode } from './components/BoatView'
 import { ChallengeDeck } from './components/ChallengeDeck'
 import type { ChallengePhase } from './components/ChallengeDeck'
 import { CoachPanel } from './components/CoachPanel'
@@ -16,7 +15,10 @@ import type { PredictionConfidence, ShapeEvidence } from './domain/challenges'
 import { courseName } from './domain/course'
 import { labSnapshotUrl, parseLabSnapshot, type LabSnapshot } from './domain/labShare'
 import { loadProgress, saveProgress, updateRecord } from './domain/progress'
-import { controlMove, controlRestriction, moveSummary, type ComparisonLock, type ControlMove } from './domain/shapeComparison'
+import {
+  controlMove, controlRestriction, focusForControl, moveSummary,
+  type ComparisonLock, type ComparisonMode, type ControlMove, type ShapeFocus,
+} from './domain/shapeComparison'
 import {
   calculateTrim,
   CONTROL_LABELS,
@@ -70,6 +72,10 @@ function initialSetup() {
   }
 }
 
+function sharedFocus({ boat, controls }: LabSnapshot): ControlKey {
+  return boat === '420' ? 'chock' : controls.aftPuller ? 'aftPuller' : 'forePuller'
+}
+
 function App() {
   const [initial] = useState(initialSetup)
   const [activeChallengeId, setActiveChallengeId] = useState(initial.challenge.id)
@@ -84,7 +90,9 @@ function App() {
     ),
   )
   const [previousControls, setPreviousControls] = useState<TrimControls>(initial.controls)
-  const [lastControl, setLastControl] = useState<ControlKey>('vang')
+  const [lastControl, setLastControl] = useState<ControlKey>(() => initial.shared ? sharedFocus(initial.shared) : 'vang')
+  const [inspectionFocus, setInspectionFocus] = useState<ShapeFocus | null>(null)
+  const activeFocus = inspectionFocus ?? focusForControl(lastControl)
   const [lastMove, setLastMove] = useState<ControlMove>()
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('target')
   const [comparisonLock, setComparisonLock] = useState<ComparisonLock>('free')
@@ -111,6 +119,7 @@ function App() {
     mode: 'free' | 'shared'
     previousControls: TrimControls
     lastControl: ControlKey
+    inspectionFocus: ShapeFocus | null
     lastMove?: ControlMove
     comparisonMode: ComparisonMode
     establishedActionOrder: ControlKey[]
@@ -166,6 +175,7 @@ function App() {
 
   const resetShapeHistory = (nextControls: TrimControls) => {
     controlStartRef.current = undefined
+    setInspectionFocus(null)
     setPreviousControls(nextControls)
     setLastMove(undefined)
     setComparisonMode('target')
@@ -251,6 +261,7 @@ function App() {
     if (nextBoat === boat || challengeMode || windFixed) return
     const nextControls = targetControls(nextBoat, angle, windSpeed)
     setBoat(nextBoat)
+    setLastControl('vang')
     setControls(nextControls)
     establishActionOrder(nextBoat, angle, windSpeed, nextControls)
     resetShapeHistory(nextControls)
@@ -294,6 +305,8 @@ function App() {
     const baseline = lock === control ? previousControls :
       gesture?.control === control ? gesture.controls : controls
     const { controls: nextControls, move } = controlMove(baseline, control, value)
+    // Keep a chosen height on the same sail, but follow a control that acts on the other sail.
+    if (inspectionFocus && inspectionFocus.sail !== focusForControl(control).sail) setInspectionFocus(null)
     if (windFixed) setComparisonLock(move ? control : 'waiting')
     setPreviousControls(baseline)
     setLastControl(control)
@@ -360,14 +373,15 @@ function App() {
     setCourseNotice('操作前の設定に戻しました。風と艇種はそのままです。')
   }
 
-  const toggleComparison = () => {
-    controlStartRef.current = undefined
-    setComparisonLock(windFixed ? 'free' : 'waiting')
+  const chooseNextControl = () => {
+    resetShapeHistory(controls)
+    setComparisonLock('waiting')
   }
 
-  const chooseNextControl = () => {
-    setComparisonLock('waiting')
+  const toggleComparison = () => {
+    if (!windFixed) return chooseNextControl()
     controlStartRef.current = undefined
+    setComparisonLock('free')
   }
 
   const restoreShared = () => {
@@ -378,7 +392,7 @@ function App() {
     setWindSpeed(windSpeed)
     setControls(controls)
     setComparisonLock('free')
-    setLastControl(boat === '420' ? 'chock' : controls.aftPuller ? 'aftPuller' : 'forePuller')
+    setLastControl(sharedFocus(initial.shared))
     resetShapeHistory(controls)
     establishActionOrder(boat, angle, windSpeed, controls)
     setCourseNotice('共有時の艇種・風・操作値に戻しました。')
@@ -435,6 +449,7 @@ function App() {
       setControls(draft.controls)
       setPreviousControls(draft.previousControls)
       setLastControl(draft.lastControl)
+      setInspectionFocus(draft.inspectionFocus)
       setLastMove(draft.lastMove)
       setComparisonMode(draft.comparisonMode)
       setEstablishedActionOrder(draft.establishedActionOrder)
@@ -461,7 +476,7 @@ function App() {
     if (workspaceMode !== 'challenge') {
       freeDraft.current = {
         mode: workspaceMode, boat, angle, windSpeed, controls,
-        previousControls, lastControl, lastMove, comparisonMode, establishedActionOrder,
+        previousControls, lastControl, inspectionFocus, lastMove, comparisonMode, establishedActionOrder,
       }
     }
     selectChallenge(activeChallenge.id)
@@ -663,9 +678,10 @@ function App() {
                 result={result}
                 previousResult={previousResult}
                 courseNotice={courseNotice}
-                focusControl={lastControl}
+                active={activeFocus}
+                automatic={inspectionFocus === null}
+                onFocusChange={setInspectionFocus}
                 comparisonMode={comparisonMode}
-                hasPrevious={Boolean(lastMove)}
                 lastMove={lastMove}
                 shareStatus={labShareStatus}
                 onComparisonModeChange={setComparisonMode}
@@ -696,8 +712,11 @@ function App() {
                   </div>
                   <div className="trim-undo">
                     <span role="status">
-                      {lock === 'waiting' ? '風を固定中 · 一本選んで動かす' : lastMove
-                        ? <>{CONTROL_LABELS[lastMove.control]}の操作前から<br />{moveSummary(previousResult, result, lastMove)}</>
+                      {lock === 'waiting' ? '今の設定から一本を比較' : lastMove
+                        ? <>{comparisonMode === 'target' ? '基準形との差'
+                          : lastMove.released ? '前後プラー切替の操作前から'
+                            : `${CONTROL_LABELS[lastMove.control]}の操作前から`}<br />
+                          {moveSummary(previousResult, result, lastMove, activeFocus, comparisonMode)}</>
                         : canUndo ? '基準トリムの操作前へ' : '一本動かして形を比べる'}
                     </span>
                     {windFixed && (

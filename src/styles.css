@@ -7308,3 +7308,40 @@ main { padding: 0 0 36px; }
   .challenge-steps small { font-size: 10px; white-space: normal; text-align: center; }
   .geometry-compare-switch button, .geometry-share-button { font-size: 11px; }
 }
+
+.trim-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  color: white;
+  background: #102e4c;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.trim-undo button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid white;
+  background: white;
+  color: #102e4c;
+  font-weight: 700;
+}
+
+.trim-undo button:disabled {
+  background: transparent;
+  border-color: #96aec2;
+  color: #bfd2e2;
+  cursor: default;
+}
+
+.trim-undo button:focus-visible { outline: 3px solid #ffbc52; }
+.live-control-column .control-title small { grid-column: 1 / -1; white-space: normal; }
+.live-control-column .control-title output { grid-row: 1; font-size: 15px; }
+.live-control-column .control-priority { font-size: 12px; height: 44px; }
+.live-control-column .control-priority > span { white-space: normal; line-height: 1.35; }
+.live-control-column .control-priority.is-idle { color: #45586b; }

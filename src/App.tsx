@@ -14,7 +14,7 @@ import { actionPriority, keepActionPriority } from './domain/actionPriority'
 import { buildChallengeSetup, getChallenge, TRIM_CHALLENGES } from './domain/challenges'
 import type { PredictionConfidence, ShapeEvidence } from './domain/challenges'
 import { courseName } from './domain/course'
-import { labSnapshotUrl, parseLabSnapshot } from './domain/labShare'
+import { labSnapshotUrl, parseLabSnapshot, type LabSnapshot } from './domain/labShare'
 import { loadProgress, saveProgress, updateRecord } from './domain/progress'
 import type { ControlMove } from './domain/shapeComparison'
 import {
@@ -107,6 +107,14 @@ function App() {
       ? '自由練習です。風と艇種を変え、一本ずつ動かして形の応答を見ます。'
       : `真風角${initial.angle}° / ${initial.windSpeed} kt。予想用にあえて崩した形を表示しています。`)
   const controlStartRef = useRef<{ control: ControlKey; controls: TrimControls } | undefined>(undefined)
+  const freeDraft = useRef<(LabSnapshot & {
+    mode: 'free' | 'shared'
+    previousControls: TrimControls
+    lastControl: ControlKey
+    lastMove?: ControlMove
+    comparisonMode: ComparisonMode
+    establishedActionOrder: ControlKey[]
+  }) | undefined>(undefined)
   const workspaceTabsRef = useRef<HTMLElement>(null)
   const freePracticeTabRef = useRef<HTMLButtonElement>(null)
   const problemScenesTabRef = useRef<HTMLButtonElement>(null)
@@ -272,16 +280,13 @@ function App() {
   }
 
   const beginControlChange = (control: ControlKey) => {
-    if (displayedActions.length === 0) setEstablishedActionOrder([control])
     controlStartRef.current = { control, controls }
-    setPreviousControls(controls)
-    setLastControl(control)
-    setLastMove(undefined)
-    setComparisonMode('target')
-    setLabShareStatus('')
   }
 
   const changeControl = (control: ControlKey, value: number) => {
+    if (controls[control] === value) return
+    if (displayedActions.length === 0) setEstablishedActionOrder([control])
+    setLabShareStatus('')
     const nextControls = applyControlChange(controls, control, value)
     const baseline = controlStartRef.current?.control === control
       ? controlStartRef.current.controls
@@ -344,7 +349,18 @@ function App() {
     }
   }
 
+  const canUndo = (Object.keys(controls) as ControlKey[]).some(key => controls[key] !== previousControls[key])
+
+  const undoControl = () => {
+    if (challengeMode || !canUndo) return
+    setControls(previousControls)
+    establishActionOrder(boat, angle, windSpeed, previousControls)
+    resetShapeHistory(previousControls)
+    setCourseNotice('操作前の設定に戻しました。風と艇種はそのままです。')
+  }
+
   const tryBaseline = () => {
+    controlStartRef.current = undefined
     setPreviousControls(controls)
     setControls(result.targetControls)
     establishActionOrder(boat, angle, windSpeed, result.targetControls)
@@ -382,6 +398,23 @@ function App() {
   }
 
   const enterFreeLab = () => {
+    const draft = freeDraft.current
+    if (draft) {
+      resetAttemptState()
+      setWorkspaceMode(draft.mode)
+      setBoat(draft.boat)
+      setAngle(draft.angle)
+      setWindSpeed(draft.windSpeed)
+      setControls(draft.controls)
+      setPreviousControls(draft.previousControls)
+      setLastControl(draft.lastControl)
+      setLastMove(draft.lastMove)
+      setComparisonMode(draft.comparisonMode)
+      setEstablishedActionOrder(draft.establishedActionOrder)
+      setCourseNotice('自由練習の風・艇種・トリムを復元しました。')
+      controlStartRef.current = undefined
+      return
+    }
     const nextControls = targetControls(boat, angle, windSpeed)
     resetAttemptState()
     setWorkspaceMode('free')
@@ -397,6 +430,12 @@ function App() {
     if (nextTab === 'free-practice') {
       enterFreeLab()
       return
+    }
+    if (workspaceMode !== 'challenge') {
+      freeDraft.current = {
+        mode: workspaceMode, boat, angle, windSpeed, controls,
+        previousControls, lastControl, lastMove, comparisonMode, establishedActionOrder,
+      }
     }
     selectChallenge(activeChallenge.id)
   }
@@ -603,11 +642,20 @@ function App() {
                   {phase === 'reflect' ? '目標に到達・根拠を選ぶ ↑' : phase === 'preview' ? '予想を選んで実験を始める ↑' : '課題とヒントへ ↑'}
                 </a>
               )}
-              <div className="workbench-cue" aria-hidden="true">
-                <span>一本動かす</span>
-                <i>↔</i>
-                <strong>形が変わる</strong>
-              </div>
+              {challengeMode ? (
+                <div className="workbench-cue" aria-hidden="true">
+                  <span>一本動かす</span><i>↔</i><strong>形が変わる</strong>
+                </div>
+              ) : (
+                <div className="trim-undo">
+                  <span role="status">
+                    {canUndo
+                      ? `${lastMove ? CONTROL_LABELS[lastMove.control] : '基準トリム'}の操作前へ`
+                      : '一本動かして形を比べる'}
+                  </span>
+                  <button type="button" disabled={!canUndo} onClick={undoControl}>操作を戻す</button>
+                </div>
+              )}
             <ControlPanel
               boat={boat}
               controls={controls}

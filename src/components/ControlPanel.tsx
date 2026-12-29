@@ -98,7 +98,11 @@ function ControlSlider({
           aria-valuetext={meta.key === 'outhaul'
             ? `ブラックバンドから${formatControlValue(meta.key, value)}出す`
             : undefined}
-          onFocus={onChangeStart}
+          onKeyDown={event => {
+            if (!event.repeat && /^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(event.key)) {
+              onChangeStart()
+            }
+          }}
           onPointerDown={onChangeStart}
           onInput={(event) => onChange(Number(event.currentTarget.value))}
         />

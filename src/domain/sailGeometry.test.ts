@@ -898,14 +898,12 @@ describe('single sail surface geometry', () => {
               const result = calculateTrim(boat, angle, wind, controls)
               const surfaces = buildRigSurfaces(boat, result.actual)
 
-              for (const surface of [surfaces.main, surfaces.jib]) {
-                for (const row of surface.rows) {
-                  for (const point of row.points) {
-                    expect(Number.isFinite(point.x)).toBe(true)
-                    expect(Number.isFinite(point.y)).toBe(true)
-                    expect(Number.isFinite(point.z)).toBe(true)
-                  }
-                }
+              for (const sail of ['main', 'jib'] as const) {
+                // Inspect every vertex without constructing three matchers per point.
+                const invalid = surfaces[sail].rows.flatMap(row => row.points).find(point =>
+                  !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z),
+                )
+                expect(invalid, JSON.stringify({ boat, angle, wind, edge, pullers, sail })).toBeUndefined()
               }
             }
           }

@@ -12,5 +12,6 @@ describe('workspace tabs', () => {
     expect(markup).toContain('id="free-practice-tab" role="tab" aria-controls="free-practice-panel" aria-selected="true"')
     expect(markup).toContain('id="problem-scenes-tab" role="tab" aria-controls="problem-scenes-panel" aria-selected="false"')
     expect(markup).not.toContain('問題場面を選ぶ')
+    expect(markup).toMatch(/<button[^>]+disabled=""[^>]*>操作を戻す<\/button>/)
   })
 })

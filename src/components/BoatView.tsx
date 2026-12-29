@@ -27,8 +27,7 @@ import {
 } from '../domain/hullGeometry'
 import { focusForControl } from '../domain/shapeComparison'
 import type { ControlMove } from '../domain/shapeComparison'
-import { mastControlExplanation } from '../domain/mastResponse'
-import { calculateTrim, CONTROL_LABELS, outhaulEaseMillimeters } from '../domain/trimModel'
+import { CONTROL_EFFECTS, CONTROL_LABELS, outhaulEaseMillimeters } from '../domain/trimModel'
 import type {
   ProjectedPoint,
   ProjectedSurface,
@@ -911,9 +910,6 @@ function ProjectionPanel({
     Number(a.sail === active.sail) - Number(b.sail === active.sail))
   const orderedActual = [...actualProjected].sort((a, b) =>
     Number(a.sail === active.sail) - Number(b.sail === active.sail))
-  const displayActive: Focus = view === 'aft'
-    ? { sail: 'main', level: active.level }
-    : active
   const aftMiddleRow = view === 'aft'
     ? actualProjected[0]?.rows.find((row) => row.level === 'middle')
     : undefined
@@ -1005,28 +1001,28 @@ function ProjectionPanel({
           referenceMode={referenceMode}
           bendMillimeters={mastBendMillimeters(boat, referenceMastBend)}
         />
-        {orderedReference.map((surface) => (
-          <SurfaceLayer
-            key={`reference-${surface.sail}`}
-            surface={surface}
-            map={map}
-            active={displayActive}
-            target
-            referenceMode={referenceMode}
-            view={view}
-            aftAnalysis={view === 'aft' && aftDisplayMode === 'shape'}
-          />
-        ))}
         {orderedActual.map((surface) => (
           <SurfaceLayer
             key={surface.sail}
             surface={surface}
             map={map}
-            active={displayActive}
+            active={active}
             target={false}
             view={view}
             aftAnalysis={view === 'aft' && aftDisplayMode === 'shape'}
             clothState={clothState}
+          />
+        ))}
+        {orderedReference.map((surface) => (
+          <SurfaceLayer
+            key={`reference-${surface.sail}`}
+            surface={surface}
+            map={map}
+            active={active}
+            target
+            referenceMode={referenceMode}
+            view={view}
+            aftAnalysis={view === 'aft' && aftDisplayMode === 'shape'}
           />
         ))}
         <MastLayer
@@ -1145,7 +1141,7 @@ function ShapeCheckRail({
 }) {
   const sailLabel = active.sail === 'main' ? 'メイン' : 'ジブ'
   const viewpoint = active.sail === 'main'
-    ? 'ブーム後端の後方からセール中央へ見上げる'
+    ? 'ブーム中央の少し風上からヘッドへ'
     : 'フット中央・デッキ近くからヘッドへ'
 
   return (
@@ -1264,7 +1260,7 @@ function SectionInspector({
       <div className="geometry-profile-title">
         <span>MEASURED SECTION</span>
         <strong>{sailLabel}・{LEVEL_LABELS[active.level]}</strong>
-        <small>{referenceMode === 'target' ? '条件別の良い形との差' : '操作前からの変化'}</small>
+        <small>{referenceMode === 'target' ? 'この風での基準形との差' : '操作前からの変化'}</small>
         <div className="geometry-shape-diagnosis" aria-label={`${sailLabel}${LEVEL_LABELS[active.level]}の形状診断`}>
           {selectedDiagnosis.map((item) => (
             <div key={item.key} className={item.tone}>
@@ -1316,12 +1312,89 @@ function deltaReading(
   }
 }
 
+function stripeChanges(before: StripeMeasurement, after: StripeMeasurement) {
+  return [
+    deltaReading((after.draftDepth - before.draftDepth) * 100, 'pt', '深くなった', '浅くなった', 0.05),
+    deltaReading((after.draftPosition - before.draftPosition) * 100, 'pt', '後ろへ移動', '前へ移動', 0.05),
+    deltaReading(after.twist - before.twist, '°', '開いた', '閉じた', 0.05),
+  ]
+}
+
+function StripeComparison({
+  active, actual, reference, mode, move, onSelect,
+}: {
+  active: Focus
+  actual: RigSurfaces
+  reference: RigSurfaces
+  mode: ComparisonMode
+  move?: ControlMove
+  onSelect: (focus: Focus) => void
+}) {
+  const sail = active.sail
+  const label = mode === 'previous' ? '操作前' : '基準形'
+  const sailLabel = sail === 'main' ? 'メイン' : 'ジブ'
+  const peak = (reading: StripeMeasurement) => ({
+    cx: PROFILE_LEFT + reading.draftPosition * (PROFILE_RIGHT - PROFILE_LEFT),
+    cy: PROFILE_CHORD_Y - reading.draftDepth * PROFILE_DEPTH_SCALE,
+  })
+  return (
+    <section className={`stripe-comparison is-${sail} is-${mode}`} id="stripe-comparison" tabIndex={-1} aria-labelledby="stripe-title">
+      <header>
+        <h3 id="stripe-title">{sailLabel}の{label}との差</h3>
+        <span><i />現在 <i className="is-dashed" />{label}</span>
+        <a href="#trim-controls">操作へ ↓</a>
+      </header>
+      <p className="stripe-action">
+        {mode === 'previous' && move
+          ? <><strong>{CONTROL_LABELS[move.control]} {formatMovePosition(move.control, move.from)} → {formatMovePosition(move.control, move.to)}</strong>
+            {move.released && <strong>（{CONTROL_LABELS[move.released.control]} {move.released.from} → 0 も含む）</strong>}
+            {' '}{CONTROL_EFFECTS[move.control]}</>
+          : '今の風での目安です。一本動かすと操作前との差に切り替わります。'}
+      </p>
+      <table>
+        <thead>
+          <tr><th scope="col">高さ</th><th scope="col">断面</th><th scope="col">深さ</th><th scope="col">最大位置</th><th scope="col">ねじれ</th></tr>
+        </thead>
+        <tbody>
+          {(['upper', 'middle', 'lower'] as const).map(level => {
+            const before = measureStripe(reference[sail], level)
+            const after = measureStripe(actual[sail], level)
+            const selected = active.level === level
+            return (
+              <tr key={level} className={selected ? 'is-selected' : undefined}>
+                <th scope="row">
+                  <button type="button" aria-pressed={selected} onClick={() => onSelect({ sail, level })}>
+                    {LEVEL_LABELS[level]}
+                  </button>
+                </th>
+                <td>
+                  <svg viewBox="12 -8 336 100" aria-hidden="true">
+                    <path className="stripe-chord" d="M24 80H336" />
+                    <path className={`stripe-current is-${sail}`} d={profilePath(getLevelRow(actual[sail], level))} />
+                    <path className={`stripe-reference is-${mode}`} d={profilePath(getLevelRow(reference[sail], level))} />
+                    <circle className="stripe-peak" {...peak(before)} r="10" />
+                    <circle className={`stripe-current is-${sail}`} {...peak(after)} r="6" />
+                  </svg>
+                </td>
+                {stripeChanges(before, after).map(({ value, direction }, index) => (
+                  <td key={index}>
+                    <strong>{value}</strong>
+                    <small>{index === 2 && level === 'lower' ? '基点' : direction}</small>
+                  </td>
+                ))}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <p>前縁から最も深い点までが最大位置。pt は割合の差です。ねじれは下部を 0° とし、断面は幅をそろえて重ねています。</p>
+    </section>
+  )
+}
+
 function formatMovePosition(control: ControlKey, value: number) {
   if (control !== 'outhaul') return String(value)
-  const millimeters = outhaulEaseMillimeters(value)
-  if (millimeters === 0) return 'ブラックバンド'
-  const formatted = Number.isInteger(millimeters) ? millimeters : millimeters.toFixed(1)
-  return `バンドから ${formatted} mm`
+  return `${outhaulEaseMillimeters(value)} mm`
 }
 
 const MAST_BEND_LENS_SCALE = 20
@@ -1428,7 +1501,7 @@ function SectionTrace({
         <strong>{sailLabel}・{LEVEL_LABELS[level]}</strong>
         <small>{controlPosition}</small>
       </figcaption>
-      <svg viewBox="0 0 360 108" role="img" aria-label={`${phaseLabel}の${sailLabel}${LEVEL_LABELS[level]}。深さ${(reading.draftDepth * 100).toFixed(1)}%、最大位置${Math.round(reading.draftPosition * 100)}%`}>
+      <svg viewBox="0 0 360 108" role="img" aria-label={`${phaseLabel}の${sailLabel}${LEVEL_LABELS[level]}。深さ${(reading.draftDepth * 100).toFixed(1)}%、最大位置${(reading.draftPosition * 100).toFixed(1)}%`}>
         <path className="change-trace-grid" d={`M${PROFILE_LEFT} 24H${PROFILE_RIGHT}M${PROFILE_LEFT} 52H${PROFILE_RIGHT}`} />
         <path className="change-trace-fill" d={profileAreaPath(row)} />
         <path className="change-trace-chord" d={`M${PROFILE_LEFT} ${PROFILE_CHORD_Y}H${PROFILE_RIGHT}`} />
@@ -1436,12 +1509,12 @@ function SectionTrace({
         <path className="change-trace-depth" d={`M${peakX} ${PROFILE_CHORD_Y}V${peakY}`} />
         <circle className="change-trace-peak" cx={peakX} cy={peakY} r="4" />
         <text x={PROFILE_LEFT} y="99">LUFF 0%</text>
-        <text x={peakX} y="99" textAnchor="middle">PEAK {Math.round(reading.draftPosition * 100)}%</text>
+        <text x={peakX} y="99" textAnchor="middle">PEAK {(reading.draftPosition * 100).toFixed(1)}%</text>
         <text x={PROFILE_RIGHT} y="99" textAnchor="end">LEECH 100%</text>
       </svg>
       <dl>
         <div><dt>深さ</dt><dd>{(reading.draftDepth * 100).toFixed(1)}<small>%c</small></dd></div>
-        <div><dt>最大位置</dt><dd>{Math.round(reading.draftPosition * 100)}<small>%c</small></dd></div>
+        <div><dt>最大位置</dt><dd>{(reading.draftPosition * 100).toFixed(1)}<small>%c</small></dd></div>
         <div><dt>ツイスト</dt><dd>{reading.twist.toFixed(1)}<small>°</small></dd></div>
       </dl>
       <MastBendTrace phase={phase} mast={mast} bendMillimeters={mastBendMm} />
@@ -1486,27 +1559,7 @@ function BeforeAfterBench({
   )
   const beforeMastBendMm = mastBendMillimeters(boat, beforeMastBend)
   const afterMastBendMm = mastBendMillimeters(boat, afterMastBend)
-  const depth = deltaReading(
-    (afterReading.draftDepth - beforeReading.draftDepth) * 100,
-    'pt',
-    '深くなった',
-    '浅くなった',
-    0.05,
-  )
-  const position = deltaReading(
-    (afterReading.draftPosition - beforeReading.draftPosition) * 100,
-    'pt',
-    '後ろへ移動',
-    '前へ移動',
-    0.05,
-  )
-  const twist = deltaReading(
-    afterReading.twist - beforeReading.twist,
-    '°',
-    '開いた',
-    '閉じた',
-    0.05,
-  )
+  const [depth, position, twist] = stripeChanges(beforeReading, afterReading)
   const mastBend = deltaReading(
     afterMastBendMm - beforeMastBendMm,
     ' mm',
@@ -1527,7 +1580,7 @@ function BeforeAfterBench({
       <header className="change-trace-head">
         <span>CHANGE TRACE / 操作前後</span>
         <h3 id="change-trace-title">{CONTROL_LABELS[move.control]}で、{focusLabel}はどう変わった？</h3>
-        <p>左は操作開始時のまま固定。右だけがスライダーに連動します。</p>
+        <p>左は操作開始時のまま固定。右は現在の形です。</p>
         <small>{formatMovePosition(move.control, move.from)} → {formatMovePosition(move.control, move.to)}</small>
       </header>
 
@@ -1581,52 +1634,34 @@ function formatMastDelta(value: number) {
 }
 
 function MastResponsePanel({
-  boat,
-  angle,
-  windSpeed,
-  controls,
-  result,
+  boat, result, reference, mode,
 }: {
   boat: BoatClass
-  angle: number
-  windSpeed: number
-  controls: TrimControls
   result: TrimResult
+  reference: TrimResult['actual']
+  mode: ComparisonMode
 }) {
-  const cunninghamZero = useMemo(
-    () => calculateTrim(boat, angle, windSpeed, { ...controls, cunningham: 0 }),
-    [angle, boat, controls, windSpeed],
-  )
   const currentStations = mastBendProfileMillimeters(
     boat,
     result.actual.main.mastBend,
     result.actual.main.mastBendProfile,
   )
-  const zeroStations = mastBendProfileMillimeters(
+  const referenceStations = mastBendProfileMillimeters(
     boat,
-    cunninghamZero.actual.main.mastBend,
-    cunninghamZero.actual.main.mastBendProfile,
+    reference.main.mastBend,
+    reference.main.mastBendProfile,
   )
-  const explanation = mastControlExplanation(boat, 'cunningham')
   const maximumBend = CLASS_RIG_SPECIFICATIONS[boat].loadedBendMaxMm
 
   return (
     <section className="mast-response-panel" aria-labelledby="mast-response-title">
       <header>
         <span>MAST LOAD MAP / マストの動き</span>
-        <h3 id="mast-response-title">カニンガムを引くと、トップ側はどう曲がる？</h3>
-        <small>他の設定を固定 · カニンガム 0 → {controls.cunningham}</small>
+        <h3 id="mast-response-title">前方への曲がり · {mode === 'previous' ? '操作前' : '基準形'}との差</h3>
+        <small>＋は曲がりが増え、−は減った高さです。</small>
       </header>
 
-      <div className="mast-load-paths" aria-label="カニンガムの荷重経路">
-        <div className="is-primary">
-          <em>主作用</em>
-          <span>カニンガム ↓</span><b>→</b><span>ラフ張力 ↑</span><b>→</b><span>ドラフト 前へ</span>
-        </div>
-        <div className="is-secondary">
-          <em>二次作用</em>
-          <span>圧縮荷重 ↑</span><b>→</b><span>既存ベンドを増幅</span><b>→</b><span>上部が最も動く</span>
-        </div>
+      <div className="mast-load-paths" aria-label="マストとセールの相互作用">
         <div className="is-coupled">
           <em>連成</em>
           <span>セールの深さ・ツイスト</span><b>→</b><span>風圧反力 → ベンド</span><b>↺</b><span>ベンド → セール形状</span>
@@ -1636,7 +1671,7 @@ function MastResponsePanel({
       <div className="mast-station-readout" aria-label="高さ別の前後ベンド">
         {MAST_STATION_META.map(({ level, label, height }) => {
           const current = currentStations[level]
-          const delta = current - zeroStations[level]
+          const delta = current - referenceStations[level]
           const stationStyle = {
             '--mast-station': `${Math.min(100, current / maximumBend * 100)}%`,
           } as CSSProperties
@@ -1651,11 +1686,6 @@ function MastResponsePanel({
         })}
       </div>
 
-      <div className="mast-response-notes">
-        <p><strong>主作用</strong>{explanation.primary}</p>
-        <p><strong>なぜ曲がる</strong>{explanation.secondary}</p>
-        <p><strong>読み違い注意</strong>{explanation.caution}</p>
-      </div>
     </section>
   )
 }
@@ -1729,9 +1759,9 @@ export function BoatView({
             <span><i className="legend-black-band" />ブラックバンド</span>
             <span><i className={`legend-reference is-${comparisonMode}`} />{referenceLabel}</span>
           </div>
-          <div className="geometry-compare-switch" aria-label="三面図に重ねる形">
-            <button type="button" title="三面図に操作前の形を重ねる" className={comparisonMode === 'previous' ? 'is-active' : ''} disabled={!hasPrevious} aria-pressed={comparisonMode === 'previous'} onClick={() => onComparisonModeChange('previous')}>操作前</button>
-            <button type="button" title="三面図に良い形の基準を重ねる" className={comparisonMode === 'target' ? 'is-active' : ''} aria-pressed={comparisonMode === 'target'} onClick={() => onComparisonModeChange('target')}>基準形</button>
+          <div className="geometry-compare-switch" aria-label="三面図と断面に重ねる形">
+            <button type="button" title="三面図と断面に操作前の形を重ねる" className={comparisonMode === 'previous' ? 'is-active' : ''} disabled={!hasPrevious} aria-pressed={comparisonMode === 'previous'} onClick={() => onComparisonModeChange('previous')}>操作前</button>
+            <button type="button" title="三面図と断面に基準形を重ねる" className={comparisonMode === 'target' ? 'is-active' : ''} aria-pressed={comparisonMode === 'target'} onClick={() => onComparisonModeChange('target')}>基準形</button>
           </div>
           <button type="button" className="geometry-share-button" onClick={onShareShape}>この形を共有 ↗</button>
         </div>
@@ -1776,14 +1806,56 @@ export function BoatView({
         ))}
       </div>
 
-      <MastResponsePanel
-        boat={boat}
-        angle={angle}
-        windSpeed={windSpeed}
-        controls={controls}
-        result={result}
+      <StripeComparison
+        active={active}
+        actual={actualSurfaces}
+        reference={referenceSurfaces}
+        mode={comparisonMode}
+        move={lastMove}
+        onSelect={setInspectionFocus}
+      />
+      <ShapeCheckRail
+        active={active}
+        automatic={inspectionFocus === null}
+        onActiveChange={setInspectionFocus}
+        onAutomatic={() => setInspectionFocus(null)}
       />
 
+      <details className="measurement-detail">
+        <summary>{active.sail === 'main' ? 'メイン' : 'ジブ'}・{LEVEL_LABELS[active.level]}の断面とマストを詳しく見る</summary>
+        {lastMove && comparisonMode === 'previous' ? (
+          <BeforeAfterBench
+            boat={boat}
+            active={active}
+            before={previousSurfaces}
+            after={actualSurfaces}
+            beforeMastBend={previousResult.actual.main.mastBend}
+            beforeMastBendProfile={previousResult.actual.main.mastBendProfile}
+            afterMastBend={result.actual.main.mastBend}
+            afterMastBendProfile={result.actual.main.mastBendProfile}
+            move={lastMove}
+          />
+        ) : (
+          <>
+            <SectionInspector
+              active={active}
+              actual={actualSurfaces}
+              reference={referenceSurfaces}
+              referenceMode={comparisonMode}
+            />
+            <div className="course-notice geometry-course-notice">
+              <span>LIVE CAUSE → SHAPE</span>
+              <p>{courseNotice}</p>
+            </div>
+          </>
+        )}
+        <MastResponsePanel
+          boat={boat}
+          result={result}
+          reference={comparisonMode === 'previous' ? previousResult.actual : result.target}
+          mode={comparisonMode}
+        />
+      </details>
       <div className={`geometry-cloth-readout is-${clothState.tone}`} role="status">
         <span>CLOTH / シワを読む</span>
         <strong>{clothState.label}</strong>
@@ -1793,39 +1865,6 @@ export function BoatView({
         </small>
       </div>
 
-      <ShapeCheckRail
-        active={active}
-        automatic={inspectionFocus === null}
-        onActiveChange={setInspectionFocus}
-        onAutomatic={() => setInspectionFocus(null)}
-      />
-
-      {lastMove ? (
-        <BeforeAfterBench
-          boat={boat}
-          active={active}
-          before={previousSurfaces}
-          after={actualSurfaces}
-          beforeMastBend={previousResult.actual.main.mastBend}
-          beforeMastBendProfile={previousResult.actual.main.mastBendProfile}
-          afterMastBend={result.actual.main.mastBend}
-          afterMastBendProfile={result.actual.main.mastBendProfile}
-          move={lastMove}
-        />
-      ) : (
-        <>
-          <SectionInspector
-            active={active}
-            actual={actualSurfaces}
-            reference={referenceSurfaces}
-            referenceMode={comparisonMode}
-          />
-          <div className="course-notice geometry-course-notice">
-            <span>LIVE CAUSE → SHAPE</span>
-            <p>{courseNotice}</p>
-          </div>
-        </>
-      )}
     </section>
   )
 }

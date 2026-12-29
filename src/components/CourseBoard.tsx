@@ -8,6 +8,7 @@ type CourseBoardProps = {
   boomAngle: number
   mainTrimLabel: string
   locked?: boolean
+  onToggleComparison?: () => void
   onCourseChange: (angle: number) => void
   onWindChange: (speed: number) => void
 }
@@ -26,6 +27,7 @@ export function CourseBoard({
   boomAngle,
   mainTrimLabel,
   locked = false,
+  onToggleComparison,
   onCourseChange,
   onWindChange,
 }: CourseBoardProps) {
@@ -111,10 +113,13 @@ export function CourseBoard({
         <small><span>弱い</span><span>強い</span></small>
       </label>
 
-      <p className="course-rule">
-        <span aria-hidden="true">✓</span>
-        {locked ? '課題中は条件を固定。予想後に操作します。' : '基本角度・艇バランス・センターは自動で最適。'}
-      </p>
+      {onToggleComparison ? (
+        <button type="button" className="course-rule wind-lock" aria-pressed={locked} onClick={onToggleComparison}>
+          {locked ? '固定を解除する' : '風を固定して一本だけ試す'}
+        </button>
+      ) : (
+        <p className="course-rule">課題中は条件を固定。予想後に操作します。</p>
+      )}
 
       <div className="auto-trim-readout" aria-label="見かけ風からメインセール角までの自動計算">
         <span>

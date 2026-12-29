@@ -873,38 +873,35 @@ describe('single sail surface geometry', () => {
     expect(aft({ x: 0, y: 0 }).x).toBeCloseTo(210, 12)
   })
 
-  it('keeps the whole geometry finite across boats, courses, winds, and control edges', () => {
+  it.each([40, 45, 90, 140, 160])('keeps geometry finite at %i° across boats, winds and control edges', angle => {
     const values = [0, 50, 100]
 
     for (const boat of ['420', '470'] as const) {
-      for (const angle of [40, 45, 90, 140, 160]) {
-        for (const wind of [4, 8, 12, 18, 22]) {
-          const target = targetControls(boat, angle, wind)
-          for (const edge of values) {
-            for (const pullers of [
-              { forePuller: edge, aftPuller: 0 },
-              { forePuller: 0, aftPuller: edge },
-            ]) {
-              const controls = {
-                ...target,
-                vang: edge,
-                cunningham: 100 - edge,
-                outhaul: edge,
-                chock: 100 - edge,
-                ...pullers,
-                jibHeight: edge,
-                jibLeadForeAft: 100 - edge,
-              }
-              const result = calculateTrim(boat, angle, wind, controls)
-              const surfaces = buildRigSurfaces(boat, result.actual)
-
-              for (const sail of ['main', 'jib'] as const) {
-                // Inspect every vertex without constructing three matchers per point.
-                const invalid = surfaces[sail].rows.flatMap(row => row.points).find(point =>
-                  !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z),
-                )
-                expect(invalid, JSON.stringify({ boat, angle, wind, edge, pullers, sail })).toBeUndefined()
-              }
+      for (const wind of [4, 8, 12, 18, 22]) {
+        const target = targetControls(boat, angle, wind)
+        for (const edge of values) {
+          for (const pullers of [
+            { forePuller: edge, aftPuller: 0 },
+            { forePuller: 0, aftPuller: edge },
+          ]) {
+            const controls = {
+              ...target,
+              vang: edge,
+              cunningham: 100 - edge,
+              outhaul: edge,
+              chock: 100 - edge,
+              ...pullers,
+              jibHeight: edge,
+              jibLeadForeAft: 100 - edge,
+            }
+            const result = calculateTrim(boat, angle, wind, controls)
+            const surfaces = buildRigSurfaces(boat, result.actual)
+            for (const sail of ['main', 'jib'] as const) {
+              // Inspect every vertex without constructing three matchers per point.
+              const invalid = surfaces[sail].rows.flatMap(row => row.points).find(point =>
+                !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z),
+              )
+              expect(invalid, JSON.stringify({ boat, angle, wind, edge, pullers, sail })).toBeUndefined()
             }
           }
         }

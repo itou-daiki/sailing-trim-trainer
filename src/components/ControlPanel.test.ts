@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { defaultControls } from '../domain/trimModel'
+import type { ComparisonLock } from '../domain/shapeComparison'
 import type { ControlKey, TrimAction } from '../domain/types'
 import { ControlPanel } from './ControlPanel'
 
@@ -16,19 +17,28 @@ function action(control: ControlKey, direction = '引く'): TrimAction {
   }
 }
 
-function render(actions: TrimAction[], priorityOrder: ControlKey[]) {
+function render(actions: TrimAction[], priorityOrder: ControlKey[], comparisonLock: ComparisonLock = 'free') {
   return renderToStaticMarkup(createElement(ControlPanel, {
     boat: '420',
     controls: defaultControls,
     targets: defaultControls,
     actions,
     priorityOrder,
+    comparisonLock,
     onControlChangeStart: () => undefined,
     onControlChange: () => undefined,
   }))
 }
 
 describe('stable shape-control layout', () => {
+  it('leaves only the selected slider enabled without competing priority instructions', () => {
+    const markup = render([action('outhaul'), action('vang')], ['outhaul', 'vang'], 'vang')
+    expect(markup.match(/disabled=""/g)).toHaveLength(4)
+    expect(markup).toContain('この一本を比較中')
+    expect(markup).not.toContain('優先 1')
+    expect(markup).not.toContain('優先 2')
+  })
+
   it('keeps every slider in a fixed class order while priorities complete', () => {
     const priorityOrder: ControlKey[] = ['outhaul', 'vang']
     const adjusting = render([action('outhaul'), action('vang')], priorityOrder)

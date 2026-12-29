@@ -3,6 +3,25 @@ import { labSnapshotUrl, parseLabSnapshot } from './labShare'
 import { targetControls } from './trimModel'
 
 describe('shape lab sharing', () => {
+  const rigNoteWinds = Array.from({ length: 15 }, (_, i) => i + 4)
+  it.each(rigNoteWinds)('preserves all RIG NOTE chock and signed puller marks at %i kt', speed => {
+    for (const boat of ['420', '470'] as const) {
+      const [min, max] = boat === '420' ? [0, 20] : [-100, 100]
+      for (let mark = min; mark <= max; mark += 5) {
+        const rig = boat === '420'
+          ? { chock: mark * 5, jibHeight: 50 }
+          : { forePuller: Math.max(0, mark), aftPuller: Math.max(0, -mark), jibLeadForeAft: 50 }
+        const controls = { vang: 50, cunningham: 20, outhaul: 70, ...rig }
+        const query = new URLSearchParams(`mode=lab&boat=${boat}&twa=45&tws=${speed}`)
+        for (const [key, value] of Object.entries(controls)) query.set(key, String(value))
+        const snapshot = parseLabSnapshot(query.toString())
+        expect(snapshot).toMatchObject({ boat, angle: 45, windSpeed: speed, controls })
+        const outgoing = labSnapshotUrl('https://example.org/?challenge=x#trim-controls', snapshot!)
+        expect(outgoing).toBe('https://example.org/?' + query)
+      }
+    }
+  })
+
   it('round-trips a 470 lab condition without simultaneous puller tension', () => {
     const controls = {
       ...targetControls('470', 90, 12),

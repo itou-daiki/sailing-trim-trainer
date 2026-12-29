@@ -16,9 +16,8 @@ import type { PredictionConfidence, ShapeEvidence } from './domain/challenges'
 import { courseName } from './domain/course'
 import { labSnapshotUrl, parseLabSnapshot, type LabSnapshot } from './domain/labShare'
 import { loadProgress, saveProgress, updateRecord } from './domain/progress'
-import type { ControlMove } from './domain/shapeComparison'
+import { controlMove, controlRestriction, moveSummary, type ComparisonLock, type ControlMove } from './domain/shapeComparison'
 import {
-  applyControlChange,
   calculateTrim,
   CONTROL_LABELS,
   guidanceForActions,
@@ -85,9 +84,10 @@ function App() {
     ),
   )
   const [previousControls, setPreviousControls] = useState<TrimControls>(initial.controls)
-  const [lastControl, setLastControl] = useState<ControlKey>('cunningham')
+  const [lastControl, setLastControl] = useState<ControlKey>('vang')
   const [lastMove, setLastMove] = useState<ControlMove>()
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('target')
+  const [comparisonLock, setComparisonLock] = useState<ComparisonLock>('free')
   const [labShareStatus, setLabShareStatus] = useState('')
   const [workspaceMode, setWorkspaceMode] = useState<'challenge' | 'free' | 'shared'>(initial.workspaceMode)
   const [phase, setPhase] = useState<ChallengePhase>('preview')
@@ -142,6 +142,8 @@ function App() {
     [boat, controls, displayedActions, result.metrics.efficiency, result.targetControls],
   )
   const challengeMode = workspaceMode === 'challenge'
+  const lock = challengeMode ? 'free' : comparisonLock
+  const windFixed = lock !== 'free'
   const workspaceTab = challengeMode ? 'problem-scenes' : 'free-practice'
   const previewingChallenge = challengeMode && phase === 'preview'
   const controlLocked = challengeMode && phase !== 'practice'
@@ -246,7 +248,7 @@ function App() {
   }
 
   const changeBoat = (nextBoat: BoatClass) => {
-    if (nextBoat === boat || challengeMode) return
+    if (nextBoat === boat || challengeMode || windFixed) return
     const nextControls = targetControls(nextBoat, angle, windSpeed)
     setBoat(nextBoat)
     setControls(nextControls)
@@ -258,7 +260,7 @@ function App() {
   }
 
   const changeCourse = (nextAngle: number) => {
-    if (nextAngle === angle || challengeMode) return
+    if (nextAngle === angle || challengeMode || windFixed) return
     const before = courseName(angle)
     const after = courseName(nextAngle)
     setAngle(nextAngle)
@@ -270,7 +272,7 @@ function App() {
   }
 
   const changeWind = (nextWind: number) => {
-    if (nextWind === windSpeed || challengeMode) return
+    if (nextWind === windSpeed || challengeMode || windFixed) return
     setWindSpeed(nextWind)
     establishActionOrder(boat, angle, nextWind, controls)
     resetShapeHistory(controls)
@@ -280,25 +282,23 @@ function App() {
   }
 
   const beginControlChange = (control: ControlKey) => {
-    controlStartRef.current = { control, controls }
+    // Keep the starting mark even if a second drag passes through it mid-gesture.
+    controlStartRef.current = { control, controls: lock === control ? previousControls : controls }
   }
 
   const changeControl = (control: ControlKey, value: number) => {
-    if (controls[control] === value) return
+    if (controlLocked || controls[control] === value || controlRestriction(lock, control, controls)) return
     if (displayedActions.length === 0) setEstablishedActionOrder([control])
     setLabShareStatus('')
-    const nextControls = applyControlChange(controls, control, value)
-    const baseline = controlStartRef.current?.control === control
-      ? controlStartRef.current.controls
-      : controls
+    const gesture = controlStartRef.current
+    const baseline = lock === control ? previousControls :
+      gesture?.control === control ? gesture.controls : controls
+    const { controls: nextControls, move } = controlMove(baseline, control, value)
+    if (windFixed) setComparisonLock(move ? control : 'waiting')
     setPreviousControls(baseline)
     setLastControl(control)
-    setLastMove({
-      control,
-      from: baseline[control],
-      to: value,
-    })
-    setComparisonMode('previous')
+    setLastMove(move)
+    setComparisonMode(move ? 'previous' : 'target')
     setControls(nextControls)
 
     if (!challengeMode || phase !== 'practice') return
@@ -353,13 +353,40 @@ function App() {
 
   const undoControl = () => {
     if (challengeMode || !canUndo) return
+    if (windFixed) setComparisonLock('waiting')
     setControls(previousControls)
     establishActionOrder(boat, angle, windSpeed, previousControls)
     resetShapeHistory(previousControls)
     setCourseNotice('操作前の設定に戻しました。風と艇種はそのままです。')
   }
 
+  const toggleComparison = () => {
+    controlStartRef.current = undefined
+    setComparisonLock(windFixed ? 'free' : 'waiting')
+  }
+
+  const chooseNextControl = () => {
+    setComparisonLock('waiting')
+    controlStartRef.current = undefined
+  }
+
+  const restoreShared = () => {
+    if (!initial.shared || challengeMode) return
+    const { boat, angle, windSpeed, controls } = initial.shared
+    setBoat(boat)
+    setAngle(angle)
+    setWindSpeed(windSpeed)
+    setControls(controls)
+    setComparisonLock('free')
+    setLastControl(boat === '420' ? 'chock' : controls.aftPuller ? 'aftPuller' : 'forePuller')
+    resetShapeHistory(controls)
+    establishActionOrder(boat, angle, windSpeed, controls)
+    setCourseNotice('共有時の艇種・風・操作値に戻しました。')
+  }
+
   const tryBaseline = () => {
+    const keys = Object.keys(controls) as ControlKey[]
+    if (windFixed || (!challengeMode && keys.every(key => controls[key] === result.targetControls[key]))) return
     controlStartRef.current = undefined
     setPreviousControls(controls)
     setControls(result.targetControls)
@@ -497,8 +524,8 @@ function App() {
       <Masthead
         boat={boat}
         lesson={workspaceMode === 'shared' ? 'SHARED LAB' : workspaceMode === 'free' ? 'FREE LAB' : `DRILL ${String(activeChallenge.order).padStart(2, '0')}`}
-        lessonTitle={workspaceMode === 'shared' ? '共有されたセール形状' : workspaceMode === 'free' ? '自由練習' : activeChallenge.title}
-        locked={challengeMode}
+        lessonTitle={challengeMode ? activeChallenge.title : '自由練習'}
+        locked={challengeMode || windFixed}
         onBoatChange={changeBoat}
       />
 
@@ -548,17 +575,28 @@ function App() {
         <section className="lesson-brief" aria-labelledby="lesson-title">
           <div>
             <span className="lesson-kicker">{workspaceMode === 'shared' ? `SHARED SHAPE / ${boat}` : workspaceMode === 'free' ? `FREE SHAPE LAB / ${boat}` : `TODAY'S QUESTION / ${activeChallenge.boat}`}</span>
-            <h1 id="lesson-title">{workspaceMode === 'shared' ? `${boat}・${windSpeed} kt・TWA ${angle}°の形を同じ条件で比較する` : workspaceMode === 'free' ? '風とセールの形を比べる' : activeChallenge.question}</h1>
+            <h1 id="lesson-title">{challengeMode ? activeChallenge.question : '風をそろえて帆の形を比べる'}</h1>
           </div>
           <p>
-            {workspaceMode === 'shared'
-              ? '艇種・風・形状コントロールを共有URLから復元しました。一本動かし、操作前との差を話し合えます。'
-              : workspaceMode === 'free'
-                ? 'まずバングを動かし、セール上部のねじれを「操作前」と比べてみましょう。'
+            {!challengeMode
+              ? 'ブームを下に引く「バング」を動かしてみましょう。上・中・下のどこでねじれが一番変わりますか。'
               : '基本角度は見かけ風へ自動追従し、艇の姿勢は最適に保ちます。形を予想し、一本動かし、断面と速度で確かめます。'}
           </p>
           {!challengeMode && <a className="controls-link" href="#trim-controls">トリム操作へ ↓</a>}
         </section>
+
+        {!challengeMode && initial.shared && (
+          <div className="received-setup">
+            <div>
+              <strong>共有時 {initial.shared.boat}・真風 {initial.shared.angle}° / {initial.shared.windSpeed} kt</strong>
+              <span>{initial.shared.boat === '420'
+                ? `チョック ${initial.controls.chock}（RIG NOTE 換算でくさび ${initial.controls.chock / 5} mm）`
+                : `フォアプラー ${initial.controls.forePuller} ／ アフタープラー ${initial.controls.aftPuller}`}</span>
+              <small>RIG NOTE から開いた場合、バング・カニンガム・アウトホール・ジブは例示値です。レーキやテンションは引き継ぎません。</small>
+            </div>
+            <button type="button" onClick={restoreShared}>共有時の設定に戻す</button>
+          </div>
+        )}
 
         {challengeMode ? (
           <section className="practice-library is-tabbed" aria-label="問題場面">
@@ -607,7 +645,8 @@ function App() {
               apparentWindSpeed={result.apparentWindSpeed}
               boomAngle={result.actual.main.angle}
               mainTrimLabel={result.mainTrim.label}
-              locked={challengeMode}
+              locked={challengeMode || windFixed}
+              onToggleComparison={challengeMode ? undefined : toggleComparison}
               onCourseChange={changeCourse}
               onWindChange={changeWind}
             />
@@ -647,13 +686,25 @@ function App() {
                   <span>一本動かす</span><i>↔</i><strong>形が変わる</strong>
                 </div>
               ) : (
-                <div className="trim-undo">
-                  <span role="status">
-                    {canUndo
-                      ? `${lastMove ? CONTROL_LABELS[lastMove.control] : '基準トリム'}の操作前へ`
-                      : '一本動かして形を比べる'}
-                  </span>
-                  <button type="button" disabled={!canUndo} onClick={undoControl}>操作を戻す</button>
+                <div className="comparison-tools">
+                  <div className="comparison-actions">
+                    <button type="button" aria-pressed={windFixed} onClick={toggleComparison}>
+                      {windFixed ? '固定を解除' : '風を固定して一本だけ'}
+                    </button>
+                    <span>真風 {angle}° / {windSpeed} kt</span>
+                    <a href="#stripe-comparison">断面差 ↑</a>
+                  </div>
+                  <div className="trim-undo">
+                    <span role="status">
+                      {lock === 'waiting' ? '風を固定中 · 一本選んで動かす' : lastMove
+                        ? <>{CONTROL_LABELS[lastMove.control]}の操作前から<br />{moveSummary(previousResult, result, lastMove)}</>
+                        : canUndo ? '基準トリムの操作前へ' : '一本動かして形を比べる'}
+                    </span>
+                    {windFixed && (
+                      <button type="button" disabled={lock === 'waiting'} onClick={chooseNextControl}>次の一本</button>
+                    )}
+                    <button type="button" disabled={!canUndo} onClick={undoControl}>操作を戻す</button>
+                  </div>
                 </div>
               )}
             <ControlPanel
@@ -663,6 +714,7 @@ function App() {
               actions={displayedActions}
               priorityOrder={establishedActionOrder}
               locked={controlLocked}
+              comparisonLock={lock}
               revealGuidance={!previewingChallenge}
               onControlChangeStart={beginControlChange}
               onControlChange={changeControl}
@@ -672,7 +724,7 @@ function App() {
                 efficiency={result.metrics.efficiency}
                 actions={displayedActions}
                 mode={previewingChallenge ? 'observe' : 'guide'}
-                onShowBaseline={controlLocked ? undefined : tryBaseline}
+                onShowBaseline={controlLocked || windFixed ? undefined : tryBaseline}
               />
             </div>
           </div>
@@ -681,7 +733,10 @@ function App() {
         <section className="model-note" aria-label="モデルについて">
           <span>MODEL NOTE</span>
           <p>
-            ジブは固定ラフを軸に動き、ラフ・リーチ・フット三辺を維持します。上・中・下のピークは表示メッシュとは別に断面式から計算し、同じ3D点を三方向と断面寸法へ使います。420／470のガイド値から求めた後傾線と、帆走中のテーパー付き立体マストを3視点すべてへ表示します。PLANとSIDEでは実寸の基準線・最大たわみ、真後ろでは奥行きへ重なる同じベンドをTOP / MID / LOWのmmで読みます。SIDEは倍率変形や独立した拡大曲線を使わず、実寸マスト本体とメインのラフを同じ3D中心軸から描きます。点線は公式の測り方に合わせ、上下ブラックバンド間の直線基準です。SIDEを拡大するとTOP / MID / LOWの実寸偏位をマスト上で確認できます。マストベンドがメインの深さを変え、その深さとツイストから生じる風圧反力が再びマストを曲げるため、両者が安定するまで準定常の連成計算を反復します。無操作でもリグテンション・スプレッダー・マストステップによるプリベンドを残し、25 / 50 / 75%の局所応答を折れのない曲率へ変換します。470のフォア／アフタープラーは「両方解除・フォアのみ・アフターのみ」の排他状態とし、片側を引くと反対側を0へ戻します。反対方向への切替指導は、現在効いている側の解除を先にします。クロス上では軽風の短い横ジワ、ラフ張力不足の長い横ジワ、オーバーベンドの斜めジワを別判定します。後方の「実艇」は船体中心線の約2.1艇身後方・水面近くから、トランサム、船体、マスト、ジブ、メインの全体を見上げる透視像です。「形を読む」は同じカメラをセール中心へ切り直し、横方向だけを3倍にしてドラフト差を見やすくします。カメラと3D形状は変わりません。メインのクリューは、規則寸法のブラックバンド前縁から表示値と同じ0–25 mmだけ前へ動きます。メイン基本角は艇速と真風から見かけ風を反復計算し、クラス別クローズ基準・迎角15°・シュラウド上限を連続接続します。速度は上・中・下の断面から揚力・抗力・前進力を積分した学習用の推定値で、実測ポーラやCFDではありません。艇バランスとセンターボードは常に最適と仮定します。
+            形の変化を比べるための学習モデルです。固定するのは真風角と風速。見かけ風とブーム角は推定艇速に応じて変わります。
+            乗員バランスとセンターボードは最適と仮定し、波・帆の裁断・マストの硬さの違いは再現しません。
+            420のくさびと470の前後プラーは艤装の一例です。プラーを片側ずつ使うのは教材上の設定です。
+            形状・艇速・適合度は実測値や実艇での推奨値ではありません。
           </p>
         </section>
 
@@ -692,6 +747,8 @@ function App() {
               一つの3Dセール面に上・中・下の計測断面とマストの曲がりを与え、その間を全高へ連続させ、上・斜め横・実艇の真後ろから観察します。上と斜め横は正投影、後方は船体中心線上の約2.1艇身後方、トランサム基準より260 mm上に仮想カメラを置き、リグ中央へ見上げる透視投影です。カメラ位置と視線は形状コントロールを動かしても固定します。マスト本体は、ガイドのレーキ寸法から求めた後傾、上部テーパー、局所接線に直交する楕円断面を持つ実寸の閉立体です。PLANは前後偏位、SIDEは倍率を掛けない実寸の立体マストとメインのラフを表示します。点線は上下ブラックバンド間の測定基準で、SIDE拡大時にはTOP / MID / LOWの実寸偏位を同じマスト上へ重ねます。真後ろでは前後変位が視線の奥行きへ重なり、左右の輪郭からは量を読めないため、見かけの横曲がりを捏造せず、同じ3D中心軸から求めたTOP / MID / LOWの奥行きmmをマスト上へ対応表示します。「実艇」では水面、船体、マスト、ジブ、メインを全景表示し、「形を読む」では同じ投影をセール中心へ切り直して横座標だけを3倍にし、ドラフトとツイストの差を可視化します。倍率は画面内へ常時表示します。コード方向の面メッシュは等間隔、各断面の最大ドラフト点は断面式から別に生成し、3本のストライプ、ピークリング、寸法値へ同じ点を使います。マストヒール、メイン下部点、ジブ揚程、船首取付点は420 / 470それぞれの公式寸法から同じ座標系へ置き、ジブは固定ラフの局所基底で回転しながらクラス規則の三辺長とトップ幅を維持する面として生成します。無荷重マスト単体の曲率規則40 mmと帆走中のチューニング量を分離し、全操作を出しても420は55 mm、470は40 mmの基準プリベンドを下限に残します。スプレッダー位置の計測値を含む25 / 50 / 75%の局所応答は、突出や折れを作らない一山の形状保持スプラインで接続します。メインシート／バングの上部荷重、420チョックと470プラーの下〜中部荷重、カニンガムの上部寄り二次作用を同じ立体へ反映します。470プラーはフォアとアフターを同時加算せず、両方解除・フォアのみ・アフターのみの三状態から一つを使います。反対方向へ切り替えるときは現在の側を先に解除し、課題の優先順位もその実操作順に固定します。さらに各断面の深さ・ツイストと風速から分布反力を求め、更新したベンドで断面を再計算する負帰還を安定するまで反復します。カニンガムや分布反力のmm係数はマスト型式別の実測同定値ではなく、公開ガイドと流体構造連成研究に基づく方向・相対強度の学習用近似です。クロスのシワは同じ3D面へ沿わせますが、流体・布の有限要素解析ではなく、画像診断を学ぶための種類別表示です。メインのフットボルトロープ長はタック–クリュー間の直線長に使わず、ブーム外側点（420: 2400 mm、470: 2650 mm）と実寸アウトホール量からクリューを置きます。艇速と真風のベクトルから見かけ風を反復計算し、クローズはNorthのクラス別基準、リーチは見かけ風に対する迎角15°、ブロードはシュラウド位置を上限としてメイン角を連続計算します。各断面の深さ・最大深さ位置・ツイストから揚力係数、抗力係数、見かけ風方向の前進力代理値を積分し、推定艇速へ変換します。<strong>真風＋艇速 → 見かけ風 → 基本角度 → マストベンド ↔ セール形状 → 断面性能 → 推定艇速</strong>を反復する準定常の学習モデルで、実艇の実測ポーラやCFDではありません。
             </p>
             <ul>
+              <li><a href="https://www.sailing.org/document/2025-performance-scholarship-420-470-tuning-and-speed-guide/" target="_blank" rel="noreferrer">World Sailing — 420 / 470 Tuning and Speed Guide（目盛りと比較方法）</a></li>
+              <li><a href="https://www.uksailmakers.com/encyclopedia/mainsail-trim/" target="_blank" rel="noreferrer">UK Sailmakers — Mainsail Trim（深さ・最大位置・リーチ）</a></li>
               <li><a href="https://www.northsails.co.jp/wordpress/wp-content/uploads/2026/03/420-M12-Tuning-Guide_j.pdf" target="_blank" rel="noreferrer">North Sails Japan — 420 M11 / M12 Tuning Guide</a></li>
               <li><a href="https://www.northsails.com/en-fr/blogs/north-sails-blog/420-tuning-guide" target="_blank" rel="noreferrer">North Sails — 420 Tuning Guide</a></li>
               <li><a href="https://www.northsails.com/en-ca/blogs/north-sails-blog/470-speed-guide" target="_blank" rel="noreferrer">North Sails — 470 Speed Guide</a></li>

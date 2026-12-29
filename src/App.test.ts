@@ -1,9 +1,23 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
 describe('workspace tabs', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('offers a way back to the received RIG NOTE settings in the original URL format', () => {
+    vi.stubGlobal('window', { location: {
+      search: '?mode=lab&boat=420&twa=45&tws=9&vang=50&cunningham=20&outhaul=70&chock=50&jibHeight=50',
+    } })
+    const markup = renderToStaticMarkup(createElement(App))
+    expect(markup).toContain('共有時の設定に戻す')
+    expect(markup).toContain('420・真風 45° / 9 kt')
+    expect(markup).toContain('くさび 10 mm')
+    expect(markup).toContain('7.5 mm')
+    expect(markup).toContain('風を固定して一本だけ試す')
+  })
+
   it('starts in the free-practice tab without stacking problem scenes below it', () => {
     const markup = renderToStaticMarkup(createElement(App))
 

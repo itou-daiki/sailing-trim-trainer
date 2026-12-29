@@ -5,7 +5,7 @@ import { calculateTrim, targetControls } from '../domain/trimModel'
 import type { ControlMove, ShapeFocus } from '../domain/shapeComparison'
 import { BoatView } from './BoatView'
 
-function renderBoatView(move?: ControlMove, focus?: ShapeFocus) {
+function renderBoatView(move?: ControlMove, focus?: ShapeFocus, reference: 'previous' | 'target' = move ? 'previous' : 'target') {
   const baseline = targetControls('420', 90, 12)
   const beforeControls = { ...baseline, vang: 20 }
   const afterControls = { ...baseline, vang: 80 }
@@ -21,7 +21,7 @@ function renderBoatView(move?: ControlMove, focus?: ShapeFocus) {
     previousResult: before,
     courseNotice: '一本動かすと比較できます。',
     focusControl: focus?.sail === 'main' && focus.level === 'upper' ? 'vang' : 'cunningham',
-    comparisonMode: move ? 'previous' : 'target',
+    comparisonMode: reference,
     hasPrevious: Boolean(move),
     lastMove: move,
     shareStatus: '',
@@ -31,11 +31,27 @@ function renderBoatView(move?: ControlMove, focus?: ShapeFocus) {
 }
 
 describe('teaching-oriented before and after comparison', () => {
+  it('uses the selected target for all three heights even after a move', () => {
+    const move = { control: 'vang', from: 20, to: 80 } as const
+    const focus = { sail: 'main', level: 'upper' } as const
+    const target = renderBoatView(move, focus, 'target')
+    expect(target).toContain('メインの基準形との差')
+    expect(target.match(/class="stripe-reference is-target"/g)).toHaveLength(3)
+    expect(target).toContain('MEASURED SECTION')
+    expect(target).not.toContain('CHANGE TRACE / 操作前後')
+  })
+
   it('puts the fixed pre-trim section beside the live post-trim section', () => {
     const markup = renderBoatView(
       { control: 'vang', from: 20, to: 80 },
       { sail: 'main', level: 'upper' },
     )
+
+    expect(markup).toContain('メインの操作前との差')
+    expect(markup.match(/class="stripe-reference is-previous"/g)).toHaveLength(3)
+    expect(markup).toContain('下部 25%')
+    expect(markup).toContain('中部 50%')
+    expect(markup).toContain('閉じた')
 
     expect(markup).toContain('CHANGE TRACE / 操作前後')
     expect(markup).toContain('BEFORE / 操作前')

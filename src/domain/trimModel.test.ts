@@ -327,37 +327,33 @@ describe('trim model', () => {
     }
   })
 
-  it('keeps every generated stripe inside the calibrated display domain', () => {
-    const angles = [40, 45, 90, 140, 150]
+  it.each([40, 45, 90, 140, 150])('keeps each stripe in the calibrated display domain at %i°', angle => {
     const winds = [4, 8, 12, 18]
 
     for (const boat of ['420', '470'] as const) {
-      for (const angle of angles) {
-        for (const wind of winds) {
-          const baseline = targetControls(boat, angle, wind)
-          const variants = [
-            baseline,
-            { ...baseline, vang: 0, cunningham: 0, outhaul: 0, chock: 0, forePuller: 0, aftPuller: 100 },
-            { ...baseline, vang: 100, cunningham: 100, outhaul: 100, chock: 100, forePuller: 100, aftPuller: 0 },
-          ]
-
-          for (const controls of variants) {
-            const result = calculateTrim(boat, angle, wind, controls)
-            for (const sail of [result.actual.main, result.actual.jib]) {
-              const { lower, middle, upper } = sail.sections
-              for (const section of [lower, middle, upper]) {
-                expect(Number.isFinite(section.draftDepth)).toBe(true)
-                expect(section.draftDepth).toBeGreaterThanOrEqual(0.05)
-                expect(section.draftDepth).toBeLessThanOrEqual(0.2)
-                expect(section.draftPosition).toBeGreaterThanOrEqual(0.3)
-                expect(section.draftPosition).toBeLessThanOrEqual(0.55)
-                expect(section.twist).toBeGreaterThanOrEqual(0)
-                expect(section.twist).toBeLessThanOrEqual(24)
-              }
-              expect(lower.draftDepth).toBeGreaterThan(upper.draftDepth)
-              expect(lower.twist).toBeLessThanOrEqual(middle.twist)
-              expect(middle.twist).toBeLessThanOrEqual(upper.twist)
+      for (const wind of winds) {
+        const baseline = targetControls(boat, angle, wind)
+        const variants = [
+          baseline,
+          { ...baseline, vang: 0, cunningham: 0, outhaul: 0, chock: 0, forePuller: 0, aftPuller: 100 },
+          { ...baseline, vang: 100, cunningham: 100, outhaul: 100, chock: 100, forePuller: 100, aftPuller: 0 },
+        ]
+        for (const controls of variants) {
+          const result = calculateTrim(boat, angle, wind, controls)
+          for (const sail of [result.actual.main, result.actual.jib]) {
+            const { lower, middle, upper } = sail.sections
+            for (const section of [lower, middle, upper]) {
+              expect(Number.isFinite(section.draftDepth)).toBe(true)
+              expect(section.draftDepth).toBeGreaterThanOrEqual(0.05)
+              expect(section.draftDepth).toBeLessThanOrEqual(0.2)
+              expect(section.draftPosition).toBeGreaterThanOrEqual(0.3)
+              expect(section.draftPosition).toBeLessThanOrEqual(0.55)
+              expect(section.twist).toBeGreaterThanOrEqual(0)
+              expect(section.twist).toBeLessThanOrEqual(24)
             }
+            expect(lower.draftDepth).toBeGreaterThan(upper.draftDepth)
+            expect(lower.twist).toBeLessThanOrEqual(middle.twist)
+            expect(middle.twist).toBeLessThanOrEqual(upper.twist)
           }
         }
       }

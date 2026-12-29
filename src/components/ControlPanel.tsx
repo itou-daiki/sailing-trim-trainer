@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { BOATS } from '../data/boats'
+import { controlRestriction, type ComparisonLock } from '../domain/shapeComparison'
 import { CONTROL_LABELS, outhaulEaseMillimeters } from '../domain/trimModel'
 import type { BoatClass, ControlKey, TrimAction, TrimControls } from '../domain/types'
 
@@ -10,6 +11,7 @@ type ControlPanelProps = {
   actions: TrimAction[]
   priorityOrder: ControlKey[]
   locked?: boolean
+  comparisonLock?: ComparisonLock
   revealGuidance?: boolean
   onControlChangeStart: (control: ControlKey) => void
   onControlChange: (control: ControlKey, value: number) => void
@@ -30,13 +32,12 @@ const SHAPE: SliderMeta[] = [
 
 function formatControlValue(key: ControlKey, value: number) {
   if (key !== 'outhaul') return String(value)
-  const millimeters = outhaulEaseMillimeters(value)
-  return `${Number.isInteger(millimeters) ? millimeters : millimeters.toFixed(1)} mm`
+  return `${outhaulEaseMillimeters(value)} mm`
 }
 
 const ADVANCED: Record<BoatClass, SliderMeta[]> = {
   '420': [
-    { key: 'chock', left: '薄い', right: '厚い', short: 'ロワーマストの曲がり' },
+    { key: 'chock', left: '薄い', right: '厚い', short: 'くさびで下部の曲がりを抑える' },
     { key: 'jibHeight', left: '低い', right: '高い', short: 'ジブのリード角' },
   ],
   '470': [
@@ -53,6 +54,8 @@ function ControlSlider({
   action,
   rank,
   locked,
+  restriction,
+  comparisonLock,
   revealGuidance,
   onChangeStart,
   onChange,
@@ -63,6 +66,8 @@ function ControlSlider({
   action?: TrimAction
   rank?: number
   locked: boolean
+  restriction?: string
+  comparisonLock: ComparisonLock
   revealGuidance: boolean
   onChangeStart: () => void
   onChange: (value: number) => void
@@ -73,8 +78,14 @@ function ControlSlider({
   } as CSSProperties
 
   return (
-    <label className={action && rank === 1 && revealGuidance ? 'control-slider is-highlighted' : 'control-slider'}>
-      {revealGuidance ? (
+    <label className={action && rank === 1 && revealGuidance && comparisonLock === 'free' ? 'control-slider is-highlighted' : 'control-slider'}>
+      {restriction ? (
+        <span className="control-priority is-restricted">{restriction}</span>
+      ) : comparisonLock !== 'free' ? (
+        <span className="control-priority">
+          {comparisonLock === 'waiting' ? '選択できます' : 'この一本を比較中'}
+        </span>
+      ) : revealGuidance ? (
         <span className={`control-priority${action ? '' : rank ? ' is-complete' : ' is-idle'}`}>
           <strong>{action ? `優先 ${rank}` : rank ? `完了 ${rank}` : '待機'}</strong>
           <span>{action
@@ -93,11 +104,11 @@ function ControlSlider({
           min="0"
           max="100"
           value={value}
-          disabled={locked}
+          disabled={locked || Boolean(restriction)}
           aria-label={CONTROL_LABELS[meta.key]}
           aria-valuetext={meta.key === 'outhaul'
             ? `ブラックバンドから${formatControlValue(meta.key, value)}出す`
-            : undefined}
+            : meta.key === 'chock' ? `くさびの目盛り ${value}` : undefined}
           onKeyDown={event => {
             if (!event.repeat && /^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(event.key)) {
               onChangeStart()
@@ -122,6 +133,7 @@ function ControlGroup({
   actions,
   priorityOrder,
   locked,
+  comparisonLock,
   revealGuidance,
   onControlChangeStart,
   onControlChange,
@@ -134,6 +146,7 @@ function ControlGroup({
   actions: TrimAction[]
   priorityOrder: ControlKey[]
   locked: boolean
+  comparisonLock: ComparisonLock
   revealGuidance: boolean
   onControlChangeStart: (control: ControlKey) => void
   onControlChange: (control: ControlKey, value: number) => void
@@ -158,6 +171,8 @@ function ControlGroup({
               action={action}
               rank={rank}
               locked={locked}
+              restriction={controlRestriction(comparisonLock, meta.key, controls)}
+              comparisonLock={comparisonLock}
               revealGuidance={revealGuidance}
               onChangeStart={() => onControlChangeStart(meta.key)}
               onChange={(value) => onControlChange(meta.key, value)}
@@ -176,6 +191,7 @@ export function ControlPanel({
   actions,
   priorityOrder,
   locked = false,
+  comparisonLock = 'free',
   revealGuidance = true,
   onControlChangeStart,
   onControlChange,
@@ -196,19 +212,21 @@ export function ControlPanel({
       </div>
 
       <p className="automatic-scope">
-        <strong>自動で最適：</strong>見かけ風に連動するメイン／ジブ基本角度・乗員バランス・センターボード
+        真風を固定しても、見かけ風とブーム角は推定艇速に合わせて変わります。数値は学習用の目安です。
       </p>
       <ControlGroup
-        name="調整する順番"
+        name={comparisonLock === 'free' ? '調整する順番' : '一本だけ比較'}
         note={locked
           ? '課題の設問を確認してください。'
-          : '優先番号に沿って一本ずつ動かします。'}
+          : comparisonLock === 'free' ? '優先番号に沿って一本ずつ動かします。'
+          : '同じ一本を何度動かしても、最初の形と比べます。'}
         sliders={available}
         controls={controls}
         targets={targets}
         actions={actions}
         priorityOrder={priorityOrder}
         locked={locked}
+        comparisonLock={comparisonLock}
         revealGuidance={revealGuidance}
         onControlChangeStart={onControlChangeStart}
         onControlChange={onControlChange}

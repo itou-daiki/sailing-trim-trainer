@@ -6059,7 +6059,6 @@ footer p { margin: 0; }
   stroke-width: 0.85;
 }
 
-.geometry-panel-aft.is-boat .geometry-target,
 .geometry-panel-aft.is-boat .geometry-draft-peak,
 .geometry-panel-aft.is-boat .geometry-section-band {
   display: none;
@@ -7345,3 +7344,214 @@ main { padding: 0 0 36px; }
 .live-control-column .control-priority { font-size: 12px; height: 44px; }
 .live-control-column .control-priority > span { white-space: normal; line-height: 1.35; }
 .live-control-column .control-priority.is-idle { color: #45586b; }
+
+/* Wind and comparison controls stay together when the sail and sliders stack. */
+.received-setup, .comparison-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 14px;
+  color: var(--suite-ink);
+}
+.received-setup {
+  padding: 0 0 14px;
+  line-height: 1.65;
+}
+.received-setup > div { flex: 1 1 440px; }
+.received-setup span { display: inline-block; margin-inline-end: 8px; }
+.received-setup strong { margin-inline-end: 14px; }
+.received-setup small { display: block; color: var(--suite-muted); font-size: 13px; }
+.received-setup button, .condition-bar button.wind-lock, .comparison-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--suite-title);
+  border-radius: 5px;
+  padding: 6px 9px;
+  font: 700 13px/1.35 var(--suite-type);
+  min-height: 40px;
+  background: var(--suite-surface);
+  color: var(--suite-title);
+}
+.condition-bar button.wind-lock[aria-pressed=true], .comparison-actions button[aria-pressed=true] {
+  background: var(--suite-action);
+  color: white;
+  border-color: var(--suite-action);
+}
+.comparison-tools {
+  background: var(--suite-surface);
+  position: sticky;
+  top: 60px;
+  z-index: 5;
+}
+.comparison-actions { padding: 5px 0; gap: 4px; font-size: 12px; font-weight: 700; }
+.comparison-actions a, .stripe-comparison a {
+  color: var(--suite-title);
+  padding-block: 10px;
+  text-underline-offset: 3px;
+}
+.comparison-tools .trim-undo {
+  padding: 6px 8px;
+  gap: 6px;
+  min-height: 60px;
+  font-size: 13px;
+}
+.trim-undo span { flex: 1; font-size: 12px; line-height: 1.45; text-wrap: balance; }
+.live-control-column .control-group legend span { white-space: nowrap; }
+.comparison-tools .trim-undo button { padding-inline: 8px; border-radius: 3px; }
+.live-control-column .control-priority.is-restricted {
+  background: #e3ebf3;
+  color: #294362;
+  justify-content: center;
+}
+.control-slider:has(input:disabled) { cursor: default; }
+.control-slider input:disabled { cursor: not-allowed; }
+.live-control-column .control-slider input { scroll-margin-top: 236px; }
+.live-visual-column { overflow-y: auto; }
+.live-visual-column > * { flex-shrink: 0; }
+.geometry-panel-aft.is-boat .geometry-target .geometry-draft-stripe,
+.geometry-panel-aft.is-boat .geometry-target .geometry-sail-outline { stroke-width: 1; }
+
+/* Each row uses the same chord, reference and height as the selected 3D stripe. */
+.stripe-comparison, .measurement-detail {
+  position: relative;
+  background: #fff;
+  color: #172b42;
+  border-top: 1px solid #95a8b4;
+}
+.stripe-comparison {
+  --current-line: #c44526;
+  --ref-line: #536d86;
+  scroll-margin-top: 68px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.stripe-comparison.is-target { --ref-line: #14766d; }
+.stripe-comparison.is-jib { --current-line: #176d76; }
+.stripe-comparison.is-target.is-jib { --ref-line: #536d86; }
+.stripe-comparison header {
+  display: flex;
+  gap: 8px 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 14px 0;
+}
+.stripe-comparison h3 { margin: 0 auto 0 0; font: 700 16px/1.5 var(--suite-type); }
+.stripe-comparison header span { font-size: 13px; }
+.stripe-comparison header i {
+  display: inline-block;
+  width: 22px;
+  margin-right: 5px;
+  border-top: 3px solid var(--current-line);
+  vertical-align: middle;
+}
+.stripe-comparison header .is-dashed { border-color: var(--ref-line); border-top-style: dashed; }
+.stripe-comparison a { display: none; color: #0f5fa8; font-weight: 700; }
+.stripe-comparison p { font-size: 13px; margin: 0; padding: 7px 14px; color: #45586b; }
+.stripe-comparison .stripe-action { color: #172b42; font-size: 14px; }
+.stripe-comparison table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.stripe-comparison th, .stripe-comparison td { padding: 4px 2px; border-block: 1px solid #dbe4ef; }
+.stripe-comparison thead { background: #edf2f8; font-size: 13px; }
+.stripe-comparison thead th:first-child { width: 16%; }
+.stripe-comparison thead th:nth-child(2) { width: 27%; }
+.stripe-comparison button {
+  width: 95%;
+  min-height: 40px;
+  border: 1px solid #abc1d7;
+  border-radius: 4px;
+  font: 700 13px/1.4 var(--suite-type);
+  background: #fff;
+  color: #0f5fa8;
+}
+.stripe-comparison button[aria-pressed=true] { background: #106cc6; color: white; border-color: #106cc6; }
+.stripe-comparison .is-selected { background: #edf6ff; }
+.stripe-comparison td strong { display: block; font-size: 16px; }
+.stripe-comparison td small { display: block; font-size: 12px; color: #45586b; }
+.stripe-comparison svg { display: block; width: 100%; max-height: 54px; }
+.stripe-comparison svg path { fill: none; vector-effect: non-scaling-stroke; }
+.stripe-chord { stroke: #99abb8; stroke-width: 1; }
+.stripe-current { stroke: var(--current-line); stroke-width: 2.5; fill: var(--current-line); }
+.stripe-reference { stroke: var(--ref-line); stroke-dasharray: 4 3; stroke-width: 1.7; }
+.stripe-peak { fill: none; stroke: var(--ref-line); stroke-width: 3; }
+.measurement-detail > summary { padding: 12px; cursor: pointer; font-size: 14px; font-weight: 700; }
+.measurement-detail .mast-load-paths { align-content: center; }
+.measurement-detail .change-trace-head p,
+.measurement-detail .change-trace-card dt,
+.measurement-detail .change-trace-card figcaption span,
+.measurement-detail .change-trace-deltas :is(span,small) { font-size: 12px; }
+.measurement-detail .change-trace-head h3,
+.measurement-detail .change-trace-card dd,
+.measurement-detail .change-trace-deltas strong { font-size: 15px; }
+@media (max-width: 900px) {
+  .live-visual-column { max-height: none; overflow: visible; position: static; }
+  .trim-workbench { grid-template-columns: 1fr; }
+  .stripe-comparison a { display: inline-block; }
+}
+@media (max-width: 720px) {
+  .condition-bar button.wind-lock { display: flex; grid-column: 1 / -1; }
+  .stripe-comparison header { gap: 3px 8px; padding: 4px 7px 0; }
+  .stripe-comparison h3 { font-size: 14px; }
+  .stripe-comparison header span, .stripe-comparison a { font-size: 12px; }
+  .stripe-comparison header i { width: 14px; margin-right: 2px; }
+  .stripe-comparison p, .stripe-comparison .stripe-action { font-size: 12px; padding: 6px 8px; }
+  .stripe-comparison thead th:first-child { width: 14%; }
+  .stripe-comparison thead th:nth-child(2) { width: 23%; }
+  .stripe-comparison button { min-height: 44px; padding: 1px; font-size: 12px; }
+  .stripe-comparison td strong { font-size: 14px; }
+  .stripe-comparison td small, .stripe-comparison thead { font-size: 12px; }
+  .stripe-comparison td small { letter-spacing: -0.04em; }
+  .measurement-detail .change-trace-head { padding: 8px; }
+  .measurement-detail .change-trace-head > small, .measurement-detail .change-trace-card figcaption strong { font-size: 12px; }
+  .measurement-detail .change-trace-card dl { grid-template-columns: 1fr; }
+  .measurement-detail .change-trace-card dl > div { display: flex; justify-content: space-between; align-items: center; }
+  .measurement-detail .change-trace-deltas { grid-template-columns: 1fr 1fr; }
+  .measurement-detail .change-trace-arrow :is(small,span) { display: none; }
+  .shape-check-focus button { min-height: 38px; font-size: 12px; padding: 3px 1px; }
+  .shape-check-rail { grid-template-columns: 1fr; }
+  .shape-check-focus { grid-column: 1; grid-row: 1; }
+  .shape-check-viewpoint { grid-column: 1; grid-row: 2; }
+  .shape-check-viewpoint strong { font-size: 12px; }
+  .shape-check-viewpoint :is(span,small) { font-size: 11px; }
+  .shape-check-sequence { display: none; }
+  .measurement-detail, .measurement-detail > summary { scroll-margin-top: 70px; }
+  .measurement-detail .mast-response-panel > header {
+    display: block;
+  }
+  .measurement-detail .mast-response-panel > header :is(h3,small) { font-size: 12px; }
+  .measurement-detail .mast-load-paths > div { grid-template-columns: auto 1fr auto 1fr auto 1fr; }
+  .measurement-detail .mast-load-paths :is(em,span), .measurement-detail .mast-station :is(span,strong) { font-size: 11px; }
+  .comparison-actions button { font-size: 12px; padding-inline: 6px; }
+  .comparison-tools .trim-undo { font-size: 12px; min-height: 70px; }
+}
+@media (max-width: 365px) {
+  .comparison-actions span { font-size: 11px; }
+  .live-control-column .control-group-grid { grid-template-columns: 1fr; }
+  .comparison-tools .trim-undo { min-height: 85px; }
+  .stripe-comparison td small, .stripe-comparison thead { font-size: 11px; }
+  .stripe-comparison td strong { font-size: 12px; }
+  .stripe-comparison header span { order: 2; flex-basis: 100%; }
+}
+.live-control-column .range-wrap { margin-block: 9px 6px; }
+.live-control-column .range-wrap input { height: 32px; margin-top: -6px; }
+.live-control-column .range-wrap input:focus-visible { outline-offset: -1px; outline-width: 2px; }
+.live-control-column .automatic-scope, .live-control-column .control-group legend small,
+.live-control-column .class-shape-note { font-size: 12px; line-height: 1.6; }
+@media (min-width: 366px) and (max-width: 530px) {
+  .live-control-column .control-title strong { font-size: 13px; }
+  .live-control-column .control-title output { font-size: 13px; }
+  .live-control-column .control-slider { padding-inline: 7px; }
+  .live-control-column .control-priority { margin-inline: -7px; }
+  .range-ends { gap: 3px; }
+}
+@media (max-height: 530px) {
+  .comparison-tools, .live-visual-column { position: static; }
+  .live-visual-column { max-height: none; overflow: visible; }
+}

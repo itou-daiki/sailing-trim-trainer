@@ -15,7 +15,7 @@ export const BOATS: Record<BoatClass, BoatProfile> = {
     name: 'International 420',
     crew: '2人乗り・ユース／大学セーリング',
     hullSpeedFactor: 0.96,
-    note: 'チョックでロワーマストの曲がりを抑え、ジブ高さと風上シートでリード角を作ります。',
+    note: 'チョック（くさび）を厚くすると、マスト下部の前への曲がりを抑え、メイン下部の深さを保ちます。目盛りは 0〜100 です。',
     advancedControls: ['chock', 'jibHeight', 'windwardSheet'],
   },
   '470': {
@@ -23,7 +23,7 @@ export const BOATS: Record<BoatClass, BoatProfile> = {
     name: 'International 470',
     crew: '2人乗り・ハイパフォーマンス',
     hullSpeedFactor: 1.04,
-    note: 'フォア／アフタープラーは同時に作用しません。片側を引くと反対側は自動で解除され、ロワーマストが動いた方向で理解します。',
+    note: 'フォアはマストを前に引いてメインを浅くし、アフターは後ろに引いて深さを戻します。このモデルでは片側ずつ使います。',
     advancedControls: [
       'forePuller',
       'aftPuller',

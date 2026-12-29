@@ -1,8 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { calculateTrim, targetControls } from './trimModel'
-import { compareShapeChange, focusForControl } from './shapeComparison'
+import { compareShapeChange, controlRestriction, controlMove, focusForControl } from './shapeComparison'
 
 describe('shape comparison', () => {
+  it('keeps the other controls fixed, including the opposite puller', () => {
+    const start = { ...targetControls('470', 45, 12), forePuller: 0, aftPuller: 25 }
+    expect(controlRestriction('waiting', 'forePuller', start)).toContain('アフタープラー')
+    expect(controlRestriction('waiting', 'aftPuller', start)).toBeUndefined()
+    expect(controlRestriction('vang', 'vang', start)).toBeUndefined()
+    expect(controlRestriction('vang', 'outhaul', start)).toContain('バング')
+    expect(controlRestriction('free', 'forePuller', start)).toBeUndefined()
+  })
+
+  it('reports both ends of a free puller switch and restores the other line at the starting mark', () => {
+    const start = { ...targetControls('470', 45, 12), forePuller: 0, aftPuller: 25 }
+    const switched = controlMove(start, 'forePuller', 80)
+    expect(switched.controls).toEqual({ ...start, forePuller: 80, aftPuller: 0 })
+    expect(switched.move?.released).toEqual({ control: 'aftPuller', from: 25 })
+    expect(controlMove(start, 'forePuller', 0)).toEqual({ controls: start, move: undefined })
+  })
+
   it('selects the stripe where each control is easiest to observe', () => {
     expect(focusForControl('vang')).toEqual({ sail: 'main', level: 'upper' })
     expect(focusForControl('outhaul')).toEqual({ sail: 'main', level: 'lower' })
@@ -28,5 +45,9 @@ describe('shape comparison', () => {
 
     expect(delta.level).toBe('upper')
     expect(delta.twistDegrees).toBeLessThan(0)
+    expect(delta.twistDegrees).toBeCloseTo(
+      (after.actual.main.sections.upper.twist - after.actual.main.sections.lower.twist) -
+      (before.actual.main.sections.upper.twist - before.actual.main.sections.lower.twist),
+    )
   })
 })

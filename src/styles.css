@@ -4207,7 +4207,7 @@ footer p { margin: 0; }
 .geometry-legend .legend-main { border-color: #d64e2d; }
 .geometry-legend .legend-jib { border-color: #176d76; }
 .geometry-legend .legend-black-band { border-color: #12252b; border-top-width: 5px; }
-.geometry-legend .legend-reference.is-target { border-color: #168077; border-top-style: dashed; }
+.geometry-legend .legend-reference.is-target { border-color: var(--shape-reference); border-top-style: dashed; }
 .geometry-legend .legend-reference.is-previous { border-color: #536d86; border-top-style: dotted; }
 
 .geometry-target-toggle {
@@ -4802,7 +4802,7 @@ footer p { margin: 0; }
   stroke: rgba(250, 251, 247, 0.98);
   stroke-width: 3px;
   font-family: var(--mono);
-  font-size: 6.8px;
+  font-size: 9px;
   font-weight: 900;
   letter-spacing: 0.03em;
 }
@@ -4913,7 +4913,7 @@ footer p { margin: 0; }
   stroke: rgba(250, 251, 247, 0.96);
   stroke-width: 2.5px;
   font-family: var(--mono);
-  font-size: 6.5px;
+  font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.03em;
 }
@@ -5015,7 +5015,7 @@ footer p { margin: 0; }
 
 .geometry-target .geometry-sail-outline,
 .geometry-target .geometry-draft-stripe {
-  stroke: #168077;
+  stroke: var(--shape-reference);
   stroke-width: 1.4;
   stroke-dasharray: 6 4;
   opacity: 0.78;
@@ -5329,11 +5329,11 @@ footer p { margin: 0; }
 .geometry-profile-current-fill { fill: rgba(214, 78, 45, 0.12); stroke: none; }
 .geometry-inspector > svg.is-jib .geometry-profile-current { stroke: #176d76; }
 .geometry-inspector > svg.is-jib .geometry-profile-current-fill { fill: rgba(23, 109, 118, 0.13); }
-.geometry-profile-target { stroke: #168077; stroke-width: 2; stroke-dasharray: 6 4; }
+.geometry-profile-target { stroke: var(--shape-reference); stroke-width: 2; stroke-dasharray: 6 4; }
 .geometry-profile-target.is-previous { stroke: #536d86; stroke-dasharray: 3 4; }
 .geometry-profile-current-point { fill: #d64e2d; stroke: #fff; stroke-width: 1.2; }
 .geometry-inspector > svg.is-jib .geometry-profile-current-point { fill: #176d76; }
-.geometry-profile-target-point { fill: #168077; stroke: #fff; stroke-width: 1; }
+.geometry-profile-target-point { fill: var(--shape-reference); stroke: #fff; stroke-width: 1; }
 .geometry-profile-target-point.is-previous { fill: #536d86; }
 
 .geometry-profile-depth-measure,
@@ -6217,7 +6217,7 @@ footer p { margin: 0; }
   stroke: rgba(250, 251, 247, 0.96);
   stroke-width: 2.8px;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 900;
 }
 
@@ -7421,9 +7421,8 @@ main { padding: 0 0 36px; }
   font-size: 14px;
   line-height: 1.45;
 }
-.stripe-comparison.is-target { --ref-line: #14766d; }
+.stripe-comparison.is-target { --ref-line: var(--shape-reference); }
 .stripe-comparison.is-jib { --current-line: #176d76; }
-.stripe-comparison.is-target.is-jib { --ref-line: #536d86; }
 .stripe-comparison header {
   display: flex;
   gap: 8px 16px;
@@ -7549,4 +7548,66 @@ main { padding: 0 0 36px; }
 @media (max-height: 530px) {
   .comparison-tools, .live-visual-column { position: static; }
   .live-visual-column { max-height: none; overflow: visible; }
+}
+
+/* Keep the active comparison in view while the sliders scroll beneath it. */
+.trim-undo b { color: #aedbff; font-weight: 700; }
+.trim-undo a { color: #fff; flex: none; padding: 10px 2px; text-underline-offset: 3px; }
+.trim-undo span { text-wrap: pretty; font-variant-numeric: tabular-nums; }
+.geometry-condition { white-space: normal; font-size: 11px; }
+.geometry-legend { font: 600 12px/1.5 var(--suite-type); flex-wrap: wrap; }
+.auto-trim-readout strong i { font-size: 12px; color: #85ebda; }
+.evidence-delta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 13px; }
+.evidence-delta strong { font-variant-numeric: tabular-nums; }
+.practice-readout span, .practice-readout small { font-size: 12px; }
+.live-control-column .trim-order-direction small { font-size: 12px; }
+@media (max-width: 900px) {
+  .geometry-view-head {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 5px;
+    padding: 6px;
+  }
+  .geometry-head-tools { display: contents; }
+  .geometry-view-head .geometry-legend {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: 5px 12px;
+  }
+  .geometry-view-head .geometry-legend span:has(.legend-black-band),
+  .geometry-view-head .geometry-legend span:has(.legend-draft) { display: none; }
+  .geometry-view-head .section-heading { grid-row: 1; }
+  .geometry-compare-switch, .geometry-share-button { grid-row: 1; }
+  .geometry-compare-switch button, .geometry-share-button { min-height: 40px; }
+  .geometry-view-head .section-heading h2 { font-size: 12px; }
+  .geometry-view-head .section-index { display: none; }
+  .comparison-tools .trim-undo { min-height: 78px; }
+  .comparison-tools .trim-undo:has(button + button) { display: grid; grid-template-columns: 1fr 1fr; }
+  .trim-undo:has(button + button) span { grid-column: 1 / -1; }
+  .auto-trim-readout small { font-size: 11px; }
+  .auto-trim-readout strong, .auto-trim-readout .is-boom strong { font-size: 14px; }
+}
+
+.geometry-view { --shape-reference: #704599; }
+.completion-stamp strong { font-size: 17px; }
+.live-control-column .control-priority small {
+  display: block;
+  font: 600 11px/1.3 var(--suite-type);
+  white-space: nowrap;
+}
+.trim-undo span { word-break: keep-all; overflow-wrap: anywhere; }
+.trim-undo b { white-space: nowrap; }
+@media (max-width: 700px) {
+  .geometry-stage:not(.is-expanded) { min-height: 294px; }
+  .geometry-panel-expand, .geometry-aft-mode-switch button {
+    font: 700 11px/1.2 var(--suite-type);
+    min-height: 32px;
+    padding-inline: 5px;
+  }
+  .geometry-panel figcaption strong { font-size: 10px; }
+  .geometry-stage:not(.is-expanded) .geometry-panel-aft figcaption { grid-template-columns: 1fr; }
+  .geometry-stage:not(.is-expanded) .geometry-panel-aft .geometry-panel-tools { justify-content: space-between; }
+  .geometry-stage:not(.is-expanded) .geometry-panel-top figcaption { min-height: 39px; padding-right: 48px; }
+  .challenge-sheet :is(.challenge-criteria p, .move-feedback, .hint-line p, .reflection-head p, .challenge-complete p) { font-size: 13px; }
 }

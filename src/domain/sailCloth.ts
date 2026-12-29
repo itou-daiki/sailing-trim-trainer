@@ -86,7 +86,7 @@ export function diagnoseMainCloth({
   const cunninghamDeficit = clamp(
     (targetControls.cunningham - controls.cunningham - 6) / 38,
   )
-  const lightAirSpeedWrinkles = windSpeed <= 9
+  const lightAirSpeedWrinkles = boat === '420' && windSpeed <= 9
     ? clamp((42 - controls.cunningham) / 42) * clamp((10 - windSpeed) / 7, 0.35, 1)
     : 0
 

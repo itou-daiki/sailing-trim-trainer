@@ -10,13 +10,13 @@ import { Masthead } from './components/Masthead'
 import { MetricsRail } from './components/MetricsRail'
 import { BOATS } from './data/boats'
 import { actionPriority, keepActionPriority } from './domain/actionPriority'
-import { buildChallengeSetup, getChallenge, TRIM_CHALLENGES } from './domain/challenges'
+import { assessAdjustment, buildChallengeSetup, getChallenge, TRIM_CHALLENGES } from './domain/challenges'
 import type { PredictionConfidence, ShapeEvidence } from './domain/challenges'
 import { courseName } from './domain/course'
-import { labSnapshotUrl, parseLabSnapshot, type LabSnapshot } from './domain/labShare'
+import { labSnapshotUrl, matchesRigTemplate, parseLabSnapshot, type LabSnapshot } from './domain/labShare'
 import { loadProgress, saveProgress, updateRecord } from './domain/progress'
 import {
-  controlMove, controlRestriction, focusForControl, moveSummary,
+  controlMove, controlRestriction, focusForControl, formatMovePosition, moveSummary,
   type ComparisonLock, type ComparisonMode, type ControlMove, type ShapeFocus,
 } from './domain/shapeComparison'
 import {
@@ -25,7 +25,7 @@ import {
   guidanceForActions,
   targetControls,
 } from './domain/trimModel'
-import type { BoatClass, ControlKey, TrimControls } from './domain/types'
+import type { BoatClass, ControlKey, TrimControls, TrimResult } from './domain/types'
 
 function browserStorage() {
   if (typeof window === 'undefined') return undefined
@@ -78,6 +78,7 @@ function sharedFocus({ boat, controls }: LabSnapshot): ControlKey {
 
 function App() {
   const [initial] = useState(initialSetup)
+  const rigTemplate = initial.shared && matchesRigTemplate(initial.shared)
   const [activeChallengeId, setActiveChallengeId] = useState(initial.challenge.id)
   const activeChallenge = getChallenge(activeChallengeId) ?? TRIM_CHALLENGES[0]
   const [boat, setBoat] = useState<BoatClass>(initial.boat)
@@ -90,7 +91,8 @@ function App() {
     ),
   )
   const [previousControls, setPreviousControls] = useState<TrimControls>(initial.controls)
-  const [lastControl, setLastControl] = useState<ControlKey>(() => initial.shared ? sharedFocus(initial.shared) : 'vang')
+  const [lastControl, setLastControl] = useState<ControlKey>(() => initial.shared ? sharedFocus(initial.shared)
+    : initial.workspaceMode === 'challenge' ? initial.challenge.prediction.correctControl : 'vang')
   const [inspectionFocus, setInspectionFocus] = useState<ShapeFocus | null>(null)
   const activeFocus = inspectionFocus ?? focusForControl(lastControl)
   const [lastMove, setLastMove] = useState<ControlMove>()
@@ -103,7 +105,6 @@ function App() {
   const [confidence, setConfidence] = useState<PredictionConfidence>()
   const [evidenceAnswer, setEvidenceAnswer] = useState<ShapeEvidence>()
   const [moveCount, setMoveCount] = useState(0)
-  const [startEfficiency, setStartEfficiency] = useState(100)
   const [hintLevel, setHintLevel] = useState(0)
   const [moveFeedback, setMoveFeedback] = useState('')
   const [assisted, setAssisted] = useState(false)
@@ -114,9 +115,11 @@ function App() {
     : initial.workspaceMode === 'free'
       ? '自由練習です。風と艇種を変え、一本ずつ動かして形の応答を見ます。'
       : `真風角${initial.angle}° / ${initial.windSpeed} kt。予想用にあえて崩した形を表示しています。`)
-  const controlStartRef = useRef<{ control: ControlKey; controls: TrimControls } | undefined>(undefined)
-  const freeDraft = useRef<(LabSnapshot & {
-    mode: 'free' | 'shared'
+  const controlStartRef = useRef<{ control: ControlKey; controls: TrimControls; changed?: boolean } | undefined>(undefined)
+  // Only the visible lab owns the canvas. Keep the other tab's comparison in memory.
+  const otherLab = useRef<(LabSnapshot & {
+    mode: typeof workspaceMode
+    courseNotice: string
     previousControls: TrimControls
     lastControl: ControlKey
     inspectionFocus: ShapeFocus | null
@@ -128,9 +131,14 @@ function App() {
   const freePracticeTabRef = useRef<HTMLButtonElement>(null)
   const problemScenesTabRef = useRef<HTMLButtonElement>(null)
 
+  const minimumFit = workspaceMode === 'challenge' ? activeChallenge.threshold : 0
+  const challengeStart = useMemo(() => {
+    const setup = buildChallengeSetup(activeChallenge)
+    return calculateTrim(setup.boat, setup.angle, setup.windSpeed, setup.controls)
+  }, [activeChallenge])
   const result = useMemo(
-    () => calculateTrim(boat, angle, windSpeed, controls),
-    [angle, boat, controls, windSpeed],
+    () => calculateTrim(boat, angle, windSpeed, controls, minimumFit),
+    [angle, boat, controls, windSpeed, minimumFit],
   )
   const previousResult = useMemo(
     () => calculateTrim(boat, angle, windSpeed, previousControls),
@@ -227,7 +235,6 @@ function App() {
   const startChallenge = () => {
     if (!prediction || !confidence) return
     const setup = buildChallengeSetup(activeChallenge)
-    const startingResult = calculateTrim(setup.boat, setup.angle, setup.windSpeed, setup.controls)
     setBoat(setup.boat)
     setWorkspaceMode('challenge')
     setAngle(setup.angle)
@@ -238,14 +245,13 @@ function App() {
     setLastControl(activeChallenge.prediction.correctControl)
     setPhase('practice')
     setMoveCount(0)
-    setStartEfficiency(startingResult.metrics.efficiency)
     const predictionCorrect = prediction === activeChallenge.prediction.correctControl
     const highConfidenceMiss = !predictionCorrect && confidence === 'certain'
     setHintLevel(highConfidenceMiss ? 1 : 0)
     setMoveFeedback(highConfidenceMiss
-      ? `確信していた予想と形の因果が異なりました。まず観察場所を一つに絞ります：${activeChallenge.hints[0]}`
-      : '予想を残しました。優先順位の一番上を一本だけ動かし、大きな断面図の差を確かめます。')
-    setAssisted(false)
+      ? '予想と違ったところを、下のヒントで確かめます。'
+      : '一本動かし、操作前からの差を確かめます。')
+    setAssisted(highConfidenceMiss)
     setCourseNotice(
       `${activeChallenge.boat} / 真風角 ${setup.angle}° / ${setup.windSpeed} kt。あえて崩れたトリムから始めます。`,
     )
@@ -297,6 +303,40 @@ function App() {
     controlStartRef.current = { control, controls: lock === control ? previousControls : controls }
   }
 
+  const scoreAdjustment = (before: TrimResult, after: TrimResult, move?: ControlMove) => {
+    if (!challengeMode || phase !== 'practice' || !move) return
+    const score = assessAdjustment(activeChallenge, before, after, move)
+    if (!score) return
+
+    setMoveCount(moveCount + 1)
+    if (score.reached) {
+      setPhase('reflect')
+      setEvidenceAnswer(undefined)
+      setCourseNotice('課題開始時から変わった形を確かめます。')
+      return
+    }
+
+    const next = keepActionPriority(after.actions, establishedActionOrder)[0]
+    const gain = Math.abs(score.gain) < 0.05 ? 'ほぼ同じ'
+      : `${score.gain > 0 ? '+' : ''}${score.gain.toFixed(1)} pt`
+    const cue = next ? `次は${CONTROL_LABELS[next.control]}を${next.direction}。` : ''
+    setMoveFeedback(`この操作で適合度は${gain}。${cue}`)
+    if (score.gain < -0.7) {
+      setHintLevel(current => Math.max(current, 1))
+      setAssisted(true)
+    }
+    if (moveCount + 1 >= activeChallenge.moveBudget && after.metrics.efficiency < 80) {
+      setHintLevel(current => Math.max(current, 2))
+    }
+  }
+
+  const endControlChange = (control: ControlKey) => {
+    const gesture = controlStartRef.current
+    if (gesture?.control !== control) return
+    controlStartRef.current = undefined
+    if (gesture.changed) scoreAdjustment(previousResult, result, lastMove)
+  }
+
   const changeControl = (control: ControlKey, value: number) => {
     if (controlLocked || controls[control] === value || controlRestriction(lock, control, controls)) return
     if (displayedActions.length === 0) setEstablishedActionOrder([control])
@@ -314,58 +354,17 @@ function App() {
     setComparisonMode(move ? 'previous' : 'target')
     setControls(nextControls)
 
-    if (!challengeMode || phase !== 'practice') return
-
-    const nextResult = calculateTrim(boat, angle, windSpeed, nextControls)
-    const nextActionOrder = establishedActionOrder.length > 0 && displayedActions.length > 0
-      ? establishedActionOrder
-      : actionPriority(nextResult.actions)
-    if (
-      (establishedActionOrder.length === 0 || displayedActions.length === 0) &&
-      nextActionOrder.length > 0
-    ) {
-      setEstablishedActionOrder(nextActionOrder)
-    }
-    const nextMoves = moveCount + 1
-    const change = nextResult.metrics.efficiency - result.metrics.efficiency
-    const nextAction = keepActionPriority(nextResult.actions, nextActionOrder)[0]
-    const conditionsMatch =
-      boat === activeChallenge.boat &&
-      angle === activeChallenge.setup.angle &&
-      windSpeed === activeChallenge.setup.windSpeed
-
-    setMoveCount(nextMoves)
-
-    if (change > 0.7) {
-      setMoveFeedback(
-        `改善 +${change.toFixed(1)}%。${nextAction ? `次は${CONTROL_LABELS[nextAction.control]}を${nextAction.direction}。` : '三面図の現在形と基準形が近づきました。'}`,
-      )
-    } else if (change < -0.7) {
-      setMoveFeedback(
-        `適合度が${Math.abs(change).toFixed(1)}ポイント下がりました。${CONTROL_LABELS[control]}を前の位置へ戻し、優先順位の一番上を試します。`,
-      )
-      setHintLevel((current) => Math.max(current, 1))
-    } else {
-      setMoveFeedback(
-        `${CONTROL_LABELS[control]}の変化は小さめです。形が動いた場所を確認し、次の優先操作へ進みます。`,
-      )
-    }
-
-    if (nextMoves >= activeChallenge.moveBudget && nextResult.metrics.efficiency < 80) {
-      setHintLevel((current) => Math.max(current, 2))
-    }
-
-    if (conditionsMatch && nextResult.metrics.efficiency >= activeChallenge.threshold) {
-      setPhase('reflect')
-      setEvidenceAnswer(undefined)
-      setCourseNotice('目標範囲へ戻りました。最後に、どの形が変わったかを操作前と比べます。')
-    }
+    // Input events redraw the sail. Only release scores a gesture, even when
+    // it crosses the goal and comes back. Assistive input may have no key or pointer.
+    if (gesture?.control === control) gesture.changed = true
+    else if (challengeMode) scoreAdjustment(result, calculateTrim(boat, angle, windSpeed, nextControls, minimumFit), move)
   }
 
   const canUndo = (Object.keys(controls) as ControlKey[]).some(key => controls[key] !== previousControls[key])
 
   const undoControl = () => {
-    if (challengeMode || !canUndo) return
+    if (controlLocked || !canUndo) return
+    if (challengeMode) setMoveFeedback('操作前の形に戻しました。試した回数は残ります。')
     if (windFixed) setComparisonLock('waiting')
     setControls(previousControls)
     establishActionOrder(boat, angle, windSpeed, previousControls)
@@ -400,7 +399,12 @@ function App() {
 
   const tryBaseline = () => {
     const keys = Object.keys(controls) as ControlKey[]
-    if (windFixed || (!challengeMode && keys.every(key => controls[key] === result.targetControls[key]))) return
+    if (challengeMode) {
+      setComparisonMode('target')
+      document.getElementById('stripe-comparison')?.focus()
+      return
+    }
+    if (windFixed || keys.every(key => controls[key] === result.targetControls[key])) return
     controlStartRef.current = undefined
     setPreviousControls(controls)
     setControls(result.targetControls)
@@ -408,10 +412,6 @@ function App() {
     setLastMove(undefined)
     setComparisonMode('target')
     setLabShareStatus('')
-    if (challengeMode && phase === 'practice') {
-      setAssisted(true)
-      setMoveFeedback('基準形を表示しました。自動で完了にはしません。形を観察した後、もう一度チャレンジしてください。')
-    }
     setCourseNotice(
       '比較用の基準形状を入れました。大きな断面の現在線が基準帯へ入る様子を確認してください。',
     )
@@ -438,10 +438,18 @@ function App() {
     recordCompletion(moveCount)
   }
 
-  const enterFreeLab = () => {
-    const draft = freeDraft.current
+  const openWorkspaceTab = (nextTab: 'free-practice' | 'problem-scenes') => {
+    if (nextTab === workspaceTab) return
+    workspaceTabsRef.current?.scrollIntoView({ block: 'start' })
+    const draft = otherLab.current
+    otherLab.current = {
+      mode: workspaceMode, boat, angle, windSpeed, controls, courseNotice,
+      previousControls, lastControl, inspectionFocus, lastMove, comparisonMode, establishedActionOrder,
+    }
+    controlStartRef.current = undefined
+    setLabShareStatus('')
+    setShareStatus('')
     if (draft) {
-      resetAttemptState()
       setWorkspaceMode(draft.mode)
       setBoat(draft.boat)
       setAngle(draft.angle)
@@ -453,33 +461,18 @@ function App() {
       setLastMove(draft.lastMove)
       setComparisonMode(draft.comparisonMode)
       setEstablishedActionOrder(draft.establishedActionOrder)
-      setCourseNotice('自由練習の風・艇種・トリムを復元しました。')
-      controlStartRef.current = undefined
-      return
+      setCourseNotice(draft.courseNotice)
+    } else if (nextTab === 'problem-scenes') {
+      selectChallenge(activeChallenge.id)
+    } else {
+      const nextControls = targetControls(boat, angle, windSpeed)
+      setWorkspaceMode('free')
+      setControls(nextControls)
+      setLastControl('vang')
+      establishActionOrder(boat, angle, windSpeed, nextControls)
+      resetShapeHistory(nextControls)
+      setCourseNotice('自由練習です。風と艇種を変え、一本ずつ動かして形の応答を見ます。')
     }
-    const nextControls = targetControls(boat, angle, windSpeed)
-    resetAttemptState()
-    setWorkspaceMode('free')
-    setControls(nextControls)
-    establishActionOrder(boat, angle, windSpeed, nextControls)
-    resetShapeHistory(nextControls)
-    setCourseNotice('自由練習です。風と艇種を変え、一本ずつ動かして形の応答を見ます。')
-  }
-
-  const openWorkspaceTab = (nextTab: 'free-practice' | 'problem-scenes') => {
-    if (nextTab === workspaceTab) return
-    workspaceTabsRef.current?.scrollIntoView({ block: 'start' })
-    if (nextTab === 'free-practice') {
-      enterFreeLab()
-      return
-    }
-    if (workspaceMode !== 'challenge') {
-      freeDraft.current = {
-        mode: workspaceMode, boat, angle, windSpeed, controls,
-        previousControls, lastControl, inspectionFocus, lastMove, comparisonMode, establishedActionOrder,
-      }
-    }
-    selectChallenge(activeChallenge.id)
   }
 
   const handleWorkspaceTabKeyDown = (
@@ -586,28 +579,26 @@ function App() {
           role="tabpanel"
           aria-labelledby={`${workspaceTab}-tab`}
         >
-        {initial.invalidLink && <p role="status">共有条件を読み込めなかったため、自由練習の初期条件で開きました。</p>}
-        <section className="lesson-brief" aria-labelledby="lesson-title">
+        {initial.invalidLink && !challengeMode && <p role="status">共有条件を読み込めなかったため、自由練習の初期条件で開きました。</p>}
+        {!challengeMode && <section className="lesson-brief" aria-labelledby="lesson-title">
           <div>
-            <span className="lesson-kicker">{workspaceMode === 'shared' ? `SHARED SHAPE / ${boat}` : workspaceMode === 'free' ? `FREE SHAPE LAB / ${boat}` : `TODAY'S QUESTION / ${activeChallenge.boat}`}</span>
-            <h1 id="lesson-title">{challengeMode ? activeChallenge.question : '風をそろえて帆の形を比べる'}</h1>
+            <span className="lesson-kicker">{initial.shared ? 'SHARED SHAPE' : 'FREE SHAPE LAB'} / {boat}</span>
+            <h1 id="lesson-title">風をそろえて帆の形を比べる</h1>
           </div>
-          <p>
-            {!challengeMode
-              ? 'ブームを下に引く「バング」を動かしてみましょう。上・中・下のどこでねじれが一番変わりますか。'
-              : '基本角度は見かけ風へ自動追従し、艇の姿勢は最適に保ちます。形を予想し、一本動かし、断面と速度で確かめます。'}
-          </p>
-          {!challengeMode && <a className="controls-link" href="#trim-controls">トリム操作へ ↓</a>}
-        </section>
+          <p>{initial.shared ? '共有されたのは現在の設定一組です。操作前の形や履歴は含みません。'
+            : 'ブームを下に引く「バング」を動かしてみましょう。上・中・下のどこでねじれが一番変わりますか。'}</p>
+          <a className="controls-link" href="#trim-controls">トリム操作へ ↓</a>
+        </section>}
 
         {!challengeMode && initial.shared && (
           <div className="received-setup">
             <div>
               <strong>共有時 {initial.shared.boat}・真風 {initial.shared.angle}° / {initial.shared.windSpeed} kt</strong>
               <span>{initial.shared.boat === '420'
-                ? `チョック ${initial.controls.chock}（RIG NOTE 換算でくさび ${initial.controls.chock / 5} mm）`
+                ? `チョック ${initial.controls.chock}` + (rigTemplate ? `（RIG NOTE 換算でくさび ${initial.controls.chock / 5} mm）` : '')
                 : `フォアプラー ${initial.controls.forePuller} ／ アフタープラー ${initial.controls.aftPuller}`}</span>
-              <small>RIG NOTE から開いた場合、バング・カニンガム・アウトホール・ジブは例示値です。レーキやテンションは引き継ぎません。</small>
+              {initial.shared.releasedForePuller && <small>両側に値があったため、フォアプラー {initial.shared.releasedForePuller} → 0 に補正しました。</small>}
+              {rigTemplate && <small>RIG NOTE から開いた場合、バング・カニンガム・アウトホール・ジブは例示値です。レーキやテンションは引き継ぎません。</small>}
             </div>
             <button type="button" onClick={restoreShared}>共有時の設定に戻す</button>
           </div>
@@ -631,8 +622,8 @@ function App() {
               confidence={confidence}
               evidenceAnswer={evidenceAnswer}
               moveCount={moveCount}
-              startEfficiency={startEfficiency}
-              currentEfficiency={result.metrics.efficiency}
+              startResult={challengeStart}
+              result={result}
               hintLevel={hintLevel}
               moveFeedback={moveFeedback}
               shareStatus={shareStatus}
@@ -692,50 +683,54 @@ function App() {
 
             <div className="live-control-column" id="trim-controls" tabIndex={-1}>
               <a className="controls-link return-to-boat" href="#boat-view-title">三面図に戻る ↑</a>
-              {challengeMode && (
-                <a className="controls-link" href="#challenge-title">
-                  {phase === 'reflect' ? '目標に到達・根拠を選ぶ ↑' : phase === 'preview' ? '予想を選んで実験を始める ↑' : '課題とヒントへ ↑'}
-                </a>
-              )}
-              {challengeMode ? (
-                <div className="workbench-cue" aria-hidden="true">
-                  <span>一本動かす</span><i>↔</i><strong>形が変わる</strong>
-                </div>
-              ) : (
-                <div className="comparison-tools">
-                  <div className="comparison-actions">
+              <div className="comparison-tools">
+                <div className="comparison-actions">
+                  {challengeMode ? (
+                    controlLocked ? <span>課題 {activeChallenge.order} · {moveCount}回</span>
+                      : <a href="#challenge-title">課題とヒント ↑</a>
+                  ) : (
                     <button type="button" aria-pressed={windFixed} onClick={toggleComparison}>
                       {windFixed ? '固定を解除' : '風を固定して一本だけ'}
                     </button>
-                    <span>真風 {angle}° / {windSpeed} kt</span>
-                    <a href="#stripe-comparison">断面差 ↑</a>
-                  </div>
-                  <div className="trim-undo">
-                    <span role="status">
-                      {lock === 'waiting' ? '今の設定から一本を比較' : lastMove
-                        ? <>{comparisonMode === 'target' ? '基準形との差'
-                          : lastMove.released ? '前後プラー切替の操作前から'
-                            : `${CONTROL_LABELS[lastMove.control]}の操作前から`}<br />
-                          {moveSummary(previousResult, result, lastMove, activeFocus, comparisonMode)}</>
-                        : canUndo ? '基準トリムの操作前へ' : '一本動かして形を比べる'}
-                    </span>
-                    {windFixed && (
-                      <button type="button" disabled={lock === 'waiting'} onClick={chooseNextControl}>次の一本</button>
-                    )}
-                    <button type="button" disabled={!canUndo} onClick={undoControl}>操作を戻す</button>
-                  </div>
+                  )}
+                  <span>真風 {angle}° / {windSpeed} kt</span>
+                  <a href="#stripe-comparison">断面差 ↑</a>
                 </div>
-              )}
+                <div className="trim-undo">
+                  <span role="status">
+                    {lastMove ? (
+                      <>
+                        <b>{comparisonMode === 'target' ? '基準形との差' : '操作前 → 現在'}</b>
+                        {comparisonMode === 'previous' && <>
+                          {' '}{CONTROL_LABELS[lastMove.control]} {formatMovePosition(lastMove.control, lastMove.from)} → {formatMovePosition(lastMove.control, lastMove.to)}
+                          {lastMove.released && `（${CONTROL_LABELS[lastMove.released.control]} ${lastMove.released.from} → 0）`}
+                        </>}
+                        <br />{moveSummary(previousResult, result, lastMove, activeFocus, comparisonMode)}
+                      </>
+                    ) : previewingChallenge ? '予想と自信を選んでから操作します'
+                      : lock === 'waiting' ? '今の設定から一本を比較'
+                        : canUndo ? '基準トリムの操作前へ' : '一本動かして形を比べる'}
+                  </span>
+                  {windFixed && (
+                    <button type="button" disabled={lock === 'waiting'} onClick={chooseNextControl}>次の一本</button>
+                  )}
+                  {controlLocked
+                    ? <a href="#challenge-title">{phase === 'reflect' ? '根拠を選ぶ' : phase === 'complete' ? '結果へ' : '予想へ'} ↑</a>
+                    : <button type="button" disabled={!canUndo} onClick={undoControl}>操作を戻す</button>}
+                </div>
+              </div>
             <ControlPanel
               boat={boat}
               controls={controls}
               targets={result.targetControls}
               actions={displayedActions}
               priorityOrder={establishedActionOrder}
+              lastControl={lastMove?.control}
               locked={controlLocked}
               comparisonLock={lock}
               revealGuidance={!previewingChallenge}
               onControlChangeStart={beginControlChange}
+              onControlChangeEnd={endControlChange}
               onControlChange={changeControl}
             />
               <CoachPanel
@@ -743,6 +738,7 @@ function App() {
                 efficiency={result.metrics.efficiency}
                 actions={displayedActions}
                 mode={previewingChallenge ? 'observe' : 'guide'}
+                compareOnly={challengeMode}
                 onShowBaseline={controlLocked || windFixed ? undefined : tryBaseline}
               />
             </div>

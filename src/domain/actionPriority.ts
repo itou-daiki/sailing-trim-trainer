@@ -17,8 +17,8 @@ export function keepActionPriority(
   const establishedRank = new Map(
     establishedOrder.map((control, index) => [control, index]),
   )
-  return actions
-    .filter((action) => establishedRank.has(action.control))
-    .sort((left, right) =>
-      establishedRank.get(left.control)! - establishedRank.get(right.control)!)
+  // A second adjustment can introduce a new error. Preserve the earlier order
+  // and append new controls in the model's current order.
+  const rank = (action: TrimAction) => establishedRank.get(action.control) ?? establishedOrder.length
+  return [...actions].sort((left, right) => rank(left) - rank(right))
 }

@@ -1,4 +1,4 @@
-import { applyControlChange, CONTROL_LABELS } from './trimModel'
+import { applyControlChange, CONTROL_LABELS, outhaulEaseMillimeters } from './trimModel'
 import type {
   ControlKey,
   SailLevel,
@@ -116,6 +116,11 @@ export function stripeReadings(
       ? { value: '0°', direction: '基点' }
       : deltaReading(delta.twistDegrees, '°', target ? '大きい' : '開いた', target ? '小さい' : '閉じた'),
   }
+}
+
+export function formatMovePosition(control: ControlKey, value: number) {
+  if (control !== 'outhaul') return String(value)
+  return `${outhaulEaseMillimeters(value)} mm`
 }
 
 export function moveSummary(

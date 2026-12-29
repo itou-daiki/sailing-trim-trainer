@@ -80,7 +80,7 @@ export function CourseBoard({
 
       <label className="field-range" htmlFor="wind-angle">
         <span>
-          <strong>風向角</strong>
+          <strong>真風角</strong>
           <output>{angle}°</output>
         </span>
         <input
@@ -89,6 +89,7 @@ export function CourseBoard({
           min={WIND_ANGLE.min}
           max={WIND_ANGLE.max}
           value={angle}
+          aria-valuetext={`船首から ${angle} 度`}
           disabled={locked}
           onInput={(event) => onCourseChange(Number(event.currentTarget.value))}
         />
@@ -107,6 +108,7 @@ export function CourseBoard({
           max={WIND_SPEED.max}
           step="1"
           value={windSpeed}
+          aria-valuetext={`${windSpeed} ノット`}
           disabled={locked}
           onInput={(event) => onWindChange(Number(event.currentTarget.value))}
         />
@@ -133,7 +135,7 @@ export function CourseBoard({
         </span>
         <b aria-hidden="true">→</b>
         <span className="is-boom">
-          <small>メイン / 中心線から</small>
+          <small>ブーム / 中心線から</small>
           <strong>{boomAngle.toFixed(1)}°</strong>
         </span>
         <p>{mainTrimLabel}</p>

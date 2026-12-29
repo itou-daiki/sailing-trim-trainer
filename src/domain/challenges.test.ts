@@ -1,8 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { buildChallengeSetup, TRIM_CHALLENGES } from './challenges'
+import { assessAdjustment, buildChallengeSetup, TRIM_CHALLENGES } from './challenges'
 import { calculateTrim, targetControls } from './trimModel'
 
 describe('trim challenges', () => {
+  it('scores a whole drag against its initial mark and ignores a return to that mark', () => {
+    const drill = TRIM_CHALLENGES[0]
+    const { controls } = buildChallengeSetup(drill)
+    const before = calculateTrim('470', 45, 16, controls)
+    const end = calculateTrim('470', 45, 16, { ...controls, cunningham: 27 })
+    const score = assessAdjustment(drill, before, end, { control: 'cunningham', from: 0, to: 27 })
+    expect(score?.gain).toBeGreaterThan(9)
+    expect(score?.reached).toBe(false)
+    expect(assessAdjustment(drill, before, before, undefined)).toBeUndefined()
+  })
+
+  it.each([[4, 'chock', 2], [9, 'vang', 36], [15, 'forePuller', 60]] as const)(
+    'keeps drill %i open when the percentage passes but trim work remains',
+    (order, control, to) => {
+      const drill = TRIM_CHALLENGES[order - 1]
+      const { boat, angle, windSpeed, controls } = buildChallengeSetup(drill)
+      const before = calculateTrim(boat, angle, windSpeed, controls)
+      const after = calculateTrim(boat, angle, windSpeed, { ...controls, [control]: to })
+      expect(after.metrics.efficiency).toBeGreaterThanOrEqual(drill.threshold)
+      expect(assessAdjustment(drill, before, after, { control, from: controls[control], to })?.reached).toBe(false)
+    },
+  )
+
+  it('gives a remaining correction when the usual tolerance hides a near miss', () => {
+    const drill = TRIM_CHALLENGES[1]
+    const controls = targetControls('420', 45, 18)
+    const near = { ...controls, vang: controls.vang - 4, cunningham: controls.cunningham - 6, outhaul: controls.outhaul - 5, chock: controls.chock - 6, jibHeight: controls.jibHeight - 6 }
+    const result = calculateTrim('420', 45, 18, near, drill.threshold)
+    expect(result.metrics.efficiency).toBeLessThan(drill.threshold)
+    expect(result.actions.length).toBeGreaterThan(0)
+  })
+
   it('never starts a 470 drill with both mast pullers tensioned', () => {
     for (const challenge of TRIM_CHALLENGES.filter(({ boat }) => boat === '470')) {
       const { controls } = buildChallengeSetup(challenge)

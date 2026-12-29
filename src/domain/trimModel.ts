@@ -460,6 +460,7 @@ function prioritizedActions(
   trueWindAngle: number,
   targetShape: SailPair,
   currentEfficiency: number,
+  minimumFit: number,
 ): TrimAction[] {
   const pullerToRelease = boat === '470'
     ? controls.aftPuller > 0 && target.forePuller > 0
@@ -469,8 +470,13 @@ function prioritizedActions(
         : undefined
     : undefined
 
-  return controlErrors(boat, controls, target)
-    .filter((item) => item.severity >= 0.35)
+  const errors = controlErrors(boat, controls, target)
+  const outside = errors.filter(item => item.severity >= 0.35)
+  // A strict drill can still miss its percentage with every mark inside the usual band.
+  const remaining = !outside.length && currentEfficiency < minimumFit
+    ? errors.filter(item => item.delta !== 0)
+    : outside
+  return remaining
     .map((item) => {
       const corrected = applyControlChange(controls, item.key, target[item.key])
       const correctedScore = solveTrimConfiguration(
@@ -715,6 +721,7 @@ export function calculateTrim(
   trueWindAngle: number,
   windSpeed: number,
   controls: TrimControls,
+  minimumFit = 0,
 ): TrimResult {
   const targets = targetControls(boat, trueWindAngle, windSpeed)
   const rawTarget = sailShapes(boat, targets, windSpeed)
@@ -751,6 +758,7 @@ export function calculateTrim(
     trueWindAngle,
     target,
     state.metrics.efficiency,
+    minimumFit,
   )
 
   return {

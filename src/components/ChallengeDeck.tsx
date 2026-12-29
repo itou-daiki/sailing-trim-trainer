@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { CONTROL_LABELS } from '../domain/trimModel'
 import type { LearningProgress } from '../domain/progress'
-import type { ControlKey } from '../domain/types'
+import type { ControlKey, TrimResult } from '../domain/types'
+import { compareShapeChange, focusForControl, LEVEL_LABELS, stripeReadings } from '../domain/shapeComparison'
 import { CHALLENGE_STAGE_LABELS, SHAPE_EVIDENCE_OPTIONS } from '../domain/challenges'
 import type { PredictionConfidence, ShapeEvidence, TrimChallenge } from '../domain/challenges'
 
@@ -16,8 +17,8 @@ type ChallengeDeckProps = {
   confidence?: PredictionConfidence
   evidenceAnswer?: ShapeEvidence
   moveCount: number
-  startEfficiency: number
-  currentEfficiency: number
+  startResult: TrimResult
+  result: TrimResult
   hintLevel: number
   moveFeedback: string
   shareStatus: string
@@ -75,8 +76,8 @@ export function ChallengeDeck({
   confidence,
   evidenceAnswer,
   moveCount,
-  startEfficiency,
-  currentEfficiency,
+  startResult,
+  result,
   hintLevel,
   moveFeedback,
   shareStatus,
@@ -99,6 +100,10 @@ export function ChallengeDeck({
   const selectedEvidence = SHAPE_EVIDENCE_OPTIONS.find((option) => option.key === evidenceAnswer)
   const evidenceCorrect = evidenceAnswer === active.evidence.correct
   const activeRecord = progress.records[active.id]
+  const focus = active.prediction.correctControl === 'chock'
+    ? { sail: 'main', level: 'middle' } as const : focusForControl(active.prediction.correctControl)
+  const changes = stripeReadings(compareShapeChange(startResult, result, focus), 'previous')
+  const currentEfficiency = result.metrics.efficiency
 
   useEffect(() => {
     activeButtonRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
@@ -164,7 +169,7 @@ export function ChallengeDeck({
 
         <div className="challenge-criteria">
           <div><span>LEARNING TARGET</span><p>{active.objective}</p></div>
-          <div><span>SUCCESS</span><p>{active.successCriterion}</p></div>
+          <div><span>達成条件 · {phase === 'preview' ? '残りの調整をゼロに' : `残りの調整 ${result.actions.length} 本`}</span><p>{active.successCriterion}</p></div>
         </div>
 
         {phase === 'preview' ? (
@@ -226,9 +231,9 @@ export function ChallengeDeck({
         {phase === 'practice' ? (
           <div className="practice-status" aria-live="polite">
             <div className="practice-readout">
-              <div><span>START</span><strong>{Math.round(startEfficiency)}%</strong></div>
-              <div><span>NOW</span><strong>{Math.round(currentEfficiency)}%</strong></div>
-              <div><span>MOVES</span><strong>{moveCount}<small> / 目安 {active.moveBudget}</small></strong></div>
+              <div><span>開始</span><strong>{startResult.metrics.efficiency.toFixed(1)}%</strong></div>
+              <div><span>適合度</span><strong>{currentEfficiency.toFixed(1)}%</strong></div>
+              <div><span>操作</span><strong>{moveCount}<small> 回 / 目安 {active.moveBudget}</small></strong></div>
             </div>
             <p className="move-feedback">{moveFeedback || '下のコントロールを一本だけ動かし、三面図と艇速の変化を見ます。'}</p>
             <a className="controls-link" href="#trim-controls">トリム操作へ ↓</a>
@@ -251,7 +256,12 @@ export function ChallengeDeck({
             <div className="reflection-head">
               <span>SHAPE EVIDENCE / 形で説明</span>
               <h3>基準範囲に戻った根拠は？</h3>
-              <p>三面図と大きな断面図の「操作前」と「現在」を比べます。</p>
+              <p>課題開始 → 現在（{moveCount}回） · {focus.sail === 'main' ? 'メイン' : 'ジブ'} {LEVEL_LABELS[focus.level]}</p>
+              <div className="evidence-delta">
+                <span>深さ <strong>{changes.depth.value}</strong></span>
+                <span>最大位置 <strong>{changes.position.value}</strong></span>
+                <span>ねじれ <strong>{changes.twist.value}{focus.level === 'lower' && '（基点）'}</strong></span>
+              </div>
             </div>
             <fieldset>
               <legend>今回、直ったと判断する主な形の変化は？</legend>
@@ -273,7 +283,7 @@ export function ChallengeDeck({
             {selectedEvidence ? (
               <div className={evidenceCorrect ? 'evidence-response is-correct' : 'evidence-response is-misconception'} role="status">
                 <strong>{evidenceCorrect ? '形を根拠にできました' : '成功条件と図を結び直そう'}</strong>
-                <p>{evidenceCorrect ? active.evidence.statement : `「${selectedEvidence.label}」は別の変化です。課題のSUCCESSに書かれた形と、選択中の断面をもう一度比べます。`}</p>
+                <p>{evidenceCorrect ? active.evidence.statement : `「${selectedEvidence.label}」以外にも注目して、達成条件と課題開始からの差を確かめます。`}</p>
               </div>
             ) : (
               <p className="prediction-wait">数字だけではなく、どの形が動いたかを選びます。</p>
@@ -287,12 +297,12 @@ export function ChallengeDeck({
 
         {phase === 'complete' ? (
           <div className="challenge-complete" role="status">
-            <div className="completion-stamp"><span>TRIMMED</span><strong>{Math.round(currentEfficiency)}%</strong></div>
+            <div className="completion-stamp"><span>TRIMMED</span><strong>{currentEfficiency.toFixed(1)}%</strong></div>
             <div>
               <span>OUTER LOOP / 次の条件へ</span>
               <h3>基準範囲へ戻せました</h3>
               <p>
-                {moveCount}回の操作で完了{assisted ? '（ヒント／基準形を使用）' : ''}。
+                {moveCount}回の操作で完了{assisted ? '（ヒント使用）' : ''}。
                 根拠は「{active.evidence.statement}」次は条件を変えて判断を使い直します。
               </p>
               {activeRecord?.bestMoves ? <small>この端末の最少操作：{activeRecord.bestMoves}回</small> : null}

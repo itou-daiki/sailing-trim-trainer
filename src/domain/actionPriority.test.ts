@@ -30,7 +30,7 @@ describe('stable adjustment priority', () => {
       .toEqual(['vang', 'cunningham', 'outhaul'])
   })
 
-  it('removes completed controls without inserting a new rank mid-sequence', () => {
+  it('keeps remaining controls in order and appends a newly disturbed sail', () => {
     const established: ControlKey[] = ['vang', 'cunningham', 'outhaul']
     const recalculated = [
       action('jibHeight', 11),
@@ -39,7 +39,7 @@ describe('stable adjustment priority', () => {
     ]
 
     expect(keepActionPriority(recalculated, established).map(({ control }) => control))
-      .toEqual(['cunningham', 'outhaul'])
+      .toEqual(['cunningham', 'outhaul', 'jibHeight'])
   })
 
   it('uses the live order to start a sequence when no priority is established', () => {

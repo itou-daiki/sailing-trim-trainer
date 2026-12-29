@@ -1,4 +1,4 @@
-import { CONTROL_LABELS } from '../domain/trimModel'
+import { CONTROL_LABELS, outhaulEaseMillimeters } from '../domain/trimModel'
 import type { Guidance, TrimAction } from '../domain/types'
 
 type CoachPanelProps = {
@@ -7,6 +7,7 @@ type CoachPanelProps = {
   actions: TrimAction[]
   mode?: 'observe' | 'guide'
   onShowBaseline?: () => void
+  compareOnly?: boolean
 }
 
 export function CoachPanel({
@@ -15,6 +16,7 @@ export function CoachPanel({
   actions,
   mode = 'guide',
   onShowBaseline,
+  compareOnly,
 }: CoachPanelProps) {
   if (mode === 'observe') {
     return (
@@ -94,7 +96,7 @@ export function CoachPanel({
             <span>ADJUSTMENT ORDER</span>
             <strong id="trim-order-title">操作の優先順位</strong>
           </div>
-          <small>調整中は順序を固定</small>
+          <small>予測は基準位置に合わせたときの適合度差</small>
         </div>
 
         {actions.length > 0 ? (
@@ -108,7 +110,9 @@ export function CoachPanel({
                 </div>
                 <span className="trim-order-direction">
                   <strong>{action.direction}</strong>
-                  <small>{action.urgency === 'large' ? `差 ${action.delta}` : '少しずつ'}</small>
+                  <small>{action.control === 'outhaul'
+                    ? `差 ${outhaulEaseMillimeters(100 - action.delta)} mm`
+                    : `差 ${action.delta} 目盛り`}</small>
                 </span>
               </li>
             ))}
@@ -133,10 +137,10 @@ export function CoachPanel({
       {onShowBaseline && (
         <>
           <button type="button" className="baseline-button" onClick={onShowBaseline}>
-            基準トリムを試す
+            {compareOnly ? '基準形を重ねて比べる' : '基準トリムを試す'}
             <span aria-hidden="true">→</span>
           </button>
-          <p className="baseline-note">正解は一点ではありません。これは比較用の出発点です。</p>
+          <p className="baseline-note">{compareOnly ? '操作値はそのままです。' : '基準位置に合わせます。「操作を戻す」で取り消せます。'}</p>
         </>
       )}
     </aside>

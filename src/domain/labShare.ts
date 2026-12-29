@@ -22,7 +22,7 @@ function numberInRange(value: string | null, min: number, max: number) {
   return parsed
 }
 
-export function parseLabSnapshot(search: string): LabSnapshot | undefined {
+export function parseLabSnapshot(search: string): (LabSnapshot & { releasedForePuller?: number }) | undefined {
   const params = new URLSearchParams(search)
   for (const key of ['mode', 'boat', 'twa', 'tws']) {
     if (params.getAll(key).length !== 1) return undefined
@@ -43,7 +43,18 @@ export function parseLabSnapshot(search: string): LabSnapshot | undefined {
     controls = applyControlChange(controls, key, Math.round(value))
   }
 
-  return { boat: rawBoat, angle, windSpeed, controls }
+  const snapshot = { boat: rawBoat, angle, windSpeed, controls } satisfies LabSnapshot
+  const fore = Number(params.get('forePuller'))
+  return rawBoat === '470' && controls.aftPuller > 0 && fore > 0
+    ? { ...snapshot, releasedForePuller: fore }
+    : snapshot
+}
+
+// Shared shapes carry no source id. Only explain the RIG NOTE conversion
+// for values consistent with its template, without claiming provenance.
+export function matchesRigTemplate({ boat, angle, controls }: LabSnapshot) {
+  return angle === 45 && controls.vang === 50 && controls.cunningham === 20 &&
+    controls.outhaul === 70 && (boat === '420' ? controls.jibHeight : controls.jibLeadForeAft) === 50
 }
 
 export function labSnapshotUrl(currentHref: string, snapshot: LabSnapshot) {

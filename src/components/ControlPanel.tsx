@@ -10,10 +10,12 @@ type ControlPanelProps = {
   targets: TrimControls
   actions: TrimAction[]
   priorityOrder: ControlKey[]
+  lastControl?: ControlKey
   locked?: boolean
   comparisonLock?: ComparisonLock
   revealGuidance?: boolean
   onControlChangeStart: (control: ControlKey) => void
+  onControlChangeEnd: (control: ControlKey) => void
   onControlChange: (control: ControlKey, value: number) => void
 }
 
@@ -47,6 +49,17 @@ const ADVANCED: Record<BoatClass, SliderMeta[]> = {
   ],
 }
 
+const OBSERVATION: Partial<Record<ControlKey, string>> = {
+  vang: '上部の開きとリーチリボンの流れを見比べる。',
+  cunningham: 'ラフの横ジワとストライプの最も深い位置を一緒に見る。',
+  outhaul: 'ブラックバンドからの距離と下部のふくらみを比べる。',
+  chock: 'マスト下部の曲がりとメイン下部のふくらみを見る。',
+  forePuller: 'マストの前への曲がりとメイン中部の深さを見る。',
+  aftPuller: 'マスト下部の曲がりとメイン中部の深さを見る。',
+  jibHeight: 'ジブの上部と下部の開き、テルテールの動きを見る。',
+  jibLeadForeAft: 'ジブの上部と下部の開き、テルテールの動きを見る。',
+}
+
 function ControlSlider({
   meta,
   value,
@@ -58,6 +71,7 @@ function ControlSlider({
   comparisonLock,
   revealGuidance,
   onChangeStart,
+  onChangeEnd,
   onChange,
 }: {
   meta: SliderMeta
@@ -70,6 +84,7 @@ function ControlSlider({
   comparisonLock: ComparisonLock
   revealGuidance: boolean
   onChangeStart: () => void
+  onChangeEnd: () => void
   onChange: (value: number) => void
 }) {
   const rangeStyle = {
@@ -89,7 +104,7 @@ function ControlSlider({
         <span className={`control-priority${action ? '' : rank ? ' is-complete' : ' is-idle'}`}>
           <strong>{action ? `優先 ${rank}` : rank ? `完了 ${rank}` : '待機'}</strong>
           <span>{action
-            ? `${action.direction}${action.gain > 0.05 ? ` · 適合度 +${action.gain.toFixed(1)}` : ' · 順に形を整える'}`
+            ? <>{action.direction}{action.gain > 0.05 && <small>予測 +{action.gain.toFixed(1)} pt</small>}</>
             : rank ? '基準範囲に入りました' : 'いまは調整不要'}</span>
         </span>
       ) : null}
@@ -115,6 +130,11 @@ function ControlSlider({
             }
           }}
           onPointerDown={onChangeStart}
+          onPointerUp={onChangeEnd}
+          onPointerCancel={onChangeEnd}
+          onLostPointerCapture={onChangeEnd}
+          onKeyUp={onChangeEnd}
+          onBlur={onChangeEnd}
           onInput={(event) => onChange(Number(event.currentTarget.value))}
         />
         {revealGuidance ? <i className="target-notch" aria-hidden="true" /> : null}
@@ -136,6 +156,7 @@ function ControlGroup({
   comparisonLock,
   revealGuidance,
   onControlChangeStart,
+  onControlChangeEnd,
   onControlChange,
 }: {
   name: string
@@ -149,6 +170,7 @@ function ControlGroup({
   comparisonLock: ComparisonLock
   revealGuidance: boolean
   onControlChangeStart: (control: ControlKey) => void
+  onControlChangeEnd: (control: ControlKey) => void
   onControlChange: (control: ControlKey, value: number) => void
 }) {
   return (
@@ -159,9 +181,7 @@ function ControlGroup({
           const actionIndex = actions.findIndex((action) => action.control === meta.key)
           const action = actionIndex >= 0 ? actions[actionIndex] : undefined
           const priorityIndex = priorityOrder.indexOf(meta.key)
-          const rank = priorityIndex >= 0
-            ? priorityIndex + 1
-            : action ? actionIndex + 1 : undefined
+          const rank = action ? actionIndex + 1 : priorityIndex >= 0 ? priorityIndex + 1 : undefined
           return (
             <ControlSlider
               key={meta.key}
@@ -175,6 +195,7 @@ function ControlGroup({
               comparisonLock={comparisonLock}
               revealGuidance={revealGuidance}
               onChangeStart={() => onControlChangeStart(meta.key)}
+              onChangeEnd={() => onControlChangeEnd(meta.key)}
               onChange={(value) => onControlChange(meta.key, value)}
             />
           )
@@ -190,10 +211,12 @@ export function ControlPanel({
   targets,
   actions,
   priorityOrder,
+  lastControl,
   locked = false,
   comparisonLock = 'free',
   revealGuidance = true,
   onControlChangeStart,
+  onControlChangeEnd,
   onControlChange,
 }: ControlPanelProps) {
   const available = [...SHAPE, ...ADVANCED[boat]]
@@ -212,7 +235,7 @@ export function ControlPanel({
       </div>
 
       <p className="automatic-scope">
-        真風を固定しても、見かけ風とブーム角は推定艇速に合わせて変わります。数値は学習用の目安です。
+        シート角は自動。見かけ風とブーム角は推定艇速で変わります。操作値は目盛り（0〜100）、アウトホールはバンドからの距離です。
       </p>
       <ControlGroup
         name={comparisonLock === 'free' ? '調整する順番' : '一本だけ比較'}
@@ -229,9 +252,12 @@ export function ControlPanel({
         comparisonLock={comparisonLock}
         revealGuidance={revealGuidance}
         onControlChangeStart={onControlChangeStart}
+        onControlChangeEnd={onControlChangeEnd}
         onControlChange={onControlChange}
       />
-      <p className="class-shape-note"><strong>{boat}：</strong>{BOATS[boat].note}</p>
+      <p className="class-shape-note">{lastControl && OBSERVATION[lastControl]
+        ? <><strong>実艇で確認</strong> {OBSERVATION[lastControl]}</>
+        : <><strong>{boat}：</strong>{BOATS[boat].note}</>}</p>
     </section>
   )
 }

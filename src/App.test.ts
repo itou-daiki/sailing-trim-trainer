@@ -6,6 +6,24 @@ import App from './App'
 describe('workspace tabs', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('shows the correction when a legacy link requests both 470 pullers', () => {
+    vi.stubGlobal('window', { location: {
+      search: '?mode=lab&boat=470&twa=45&tws=4&vang=50&cunningham=20&outhaul=70&forePuller=65&aftPuller=60&jibLeadForeAft=50',
+    } })
+    const markup = renderToStaticMarkup(createElement(App))
+    expect(markup).toContain('フォアプラー 0 ／ アフタープラー 60')
+    expect(markup).toContain('フォアプラー 65 → 0')
+  })
+
+  it('does not label arbitrary shared trim as RIG NOTE rigging', () => {
+    vi.stubGlobal('window', { location: {
+      search: '?mode=lab&boat=420&twa=90&tws=4&vang=100&cunningham=20&outhaul=70&chock=25&jibHeight=0',
+    } })
+    const markup = renderToStaticMarkup(createElement(App))
+    expect(markup).toContain('チョック 25')
+    expect(markup).not.toContain('RIG NOTE 換算')
+  })
+
   it('offers a way back to the received RIG NOTE settings in the original URL format', () => {
     vi.stubGlobal('window', { location: {
       search: '?mode=lab&boat=420&twa=45&tws=9&vang=50&cunningham=20&outhaul=70&chock=50&jibHeight=50',

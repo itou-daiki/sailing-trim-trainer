@@ -26,6 +26,7 @@ function render(actions: TrimAction[], priorityOrder: ControlKey[], comparisonLo
     priorityOrder,
     comparisonLock,
     onControlChangeStart: () => undefined,
+    onControlChangeEnd: () => undefined,
     onControlChange: () => undefined,
   }))
 }

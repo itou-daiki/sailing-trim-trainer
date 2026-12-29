@@ -1,5 +1,6 @@
 import { applyControlChange, targetControls } from './trimModel'
-import type { BoatClass, ControlKey, TrimControls } from './types'
+import type { BoatClass, ControlKey, TrimControls, TrimResult } from './types'
+import type { ControlMove } from './shapeComparison'
 
 export type PredictionOption = {
   control: ControlKey
@@ -132,7 +133,7 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
     band: 'TWIST',
     title: '開きすぎた上部',
     question: 'ビームでバングだけが抜け、メイン上部が開いた。何を引く？',
-    objective: 'バングと上部ツイストの因果を、独立した角度図で説明できる。',
+    objective: 'バングの操作と上部のねじれの変化を、断面表の角度で説明できる。',
     successCriterion: '上部ツイストを基準帯へ戻し、適合度98%以上にする。',
     threshold: 98,
     moveBudget: 4,
@@ -148,9 +149,9 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
     },
     evidence: { correct: 'twist', statement: 'メイン上部の開きが減り、基準のツイストへ戻った。' },
     hints: [
-      '断面の深さではなく、右側のツイスト角度図を見ます。',
+      'メイン上部75%の「ねじれ」を基準形と比べます。',
       'ブームを下へ押さえる力が不足しています。',
-      'バングを引き、上部のオレンジ線を基準帯へ戻します。',
+      'バングを引き、基準形とのねじれの差を小さくします。',
     ],
   },
   {
@@ -206,7 +207,7 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
     },
     evidence: { correct: 'twist', statement: 'ジブ上部が開き、ツイストが基準帯へ戻った。' },
     hints: [
-      'JIBを選び、右側のツイスト角度図を見ます。',
+      'ジブ上部75%の「ねじれ」を基準形と比べます。',
       '高くするとシートがより下へ引き、上部が閉じます。',
       'ジブ高さを下げ、上部ツイストの差を0へ近づけます。',
     ],
@@ -307,7 +308,7 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
     title: 'ブロード用の形へ',
     question: '基本角度は自動で合った。クローズ形状のまま140°へ移ったら、最初に何を調整する？',
     objective: '角度調整を除外しても、コースに応じて深さとツイストを作り直せる。',
-    successCriterion: '形状コントロールだけで適合度96%以上へ戻す。',
+    successCriterion: 'メインとジブのずれを優先順に直し、適合度96%以上にする。',
     threshold: 96,
     moveBudget: 7,
     setup: { angle: 140, windSpeed: 12, sourceAngle: 45, sourceWindSpeed: 12 },
@@ -320,7 +321,7 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
         { control: 'cunningham', label: 'カニンガムをさらに引く', feedback: 'ブロードではラフ張力を少し緩める方向です。' },
       ],
     },
-    evidence: { correct: 'twist', statement: 'メイン上部の開きすぎが減り、ブロード用のツイストへ戻り始めた。' },
+    evidence: { correct: 'twist', statement: '課題開始時よりメイン上部の開きが減り、ブロード用のツイストに近づいた。' },
     hints: [
       '基本角度、艇バランス、センターは自動で最適です。形状差だけを見ます。',
       'メイン上部のツイストと、ブームを大きく開いた後の浮き上がりを見ます。',
@@ -393,7 +394,7 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
     band: '470 LEECH',
     title: '閉じすぎたビームのリーチ',
     question: '10 ktのビームでバングを引きすぎ、上部リーチが閉じた。何を出す？',
-    objective: '常時失速する上部リボンと、ツイスト不足を結びつける。',
+    objective: '上部のねじれを読み、実艇でリーチリボンの流れを確かめる理由を説明できる。',
     successCriterion: '上部ツイストを基準へ戻し、適合度98%以上にする。',
     threshold: 98,
     moveBudget: 4,
@@ -407,10 +408,10 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
         { control: 'forePuller', label: 'フォアプラーを緩める', feedback: 'マスト深さには効きますが、まずバングでリーチを開きます。' },
       ],
     },
-    evidence: { correct: 'twist', statement: 'メイン上部が開き、リボンが流れ始める基準ツイストへ戻った。' },
+    evidence: { correct: 'twist', statement: 'メイン上部が開き、ねじれが基準に近づいた。リボンの流れは実艇で確認する。' },
     hints: [
       '上部75%のツイスト角を見ます。',
-      '上部リボンが止まり続ける形は閉じすぎです。',
+      '実艇では上部リボンが止まり続けるかを確認します。ここでは流れを計算しません。',
       'バングを出し、上部の角度差を0へ近づけます。',
     ],
   },
@@ -505,6 +506,19 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
 
 export function getChallenge(id: string | null | undefined) {
   return TRIM_CHALLENGES.find((challenge) => challenge.id === id)
+}
+
+export function assessAdjustment(
+  challenge: TrimChallenge,
+  before: TrimResult,
+  after: TrimResult,
+  move?: ControlMove,
+) {
+  if (!move) return
+  return {
+    gain: after.metrics.efficiency - before.metrics.efficiency,
+    reached: after.metrics.efficiency >= challenge.threshold && after.actions.length === 0,
+  }
 }
 
 export function buildChallengeSetup(challenge: TrimChallenge): ChallengeSetup {

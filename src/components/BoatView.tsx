@@ -25,9 +25,9 @@ import {
   HULL_SPECIFICATIONS,
   type HullPoint,
 } from '../domain/hullGeometry'
-import { deltaReading, LEVEL_LABELS, stripeReadings } from '../domain/shapeComparison'
+import { formatMovePosition, deltaReading, LEVEL_LABELS, stripeReadings } from '../domain/shapeComparison'
 import type { ComparisonMode, ControlMove, ShapeFocus as Focus } from '../domain/shapeComparison'
-import { ACTION_DIRECTIONS, CONTROL_LABELS, outhaulEaseMillimeters } from '../domain/trimModel'
+import { ACTION_DIRECTIONS, CONTROL_LABELS } from '../domain/trimModel'
 import type {
   ProjectedPoint,
   ProjectedSurface,
@@ -40,7 +40,6 @@ import type {
 } from '../domain/sailGeometry'
 import type {
   BoatClass,
-  ControlKey,
   MastBendProfile,
   SailLevel,
   TrimControls,
@@ -288,11 +287,11 @@ function BoomLayer({
       {view === 'aft' && showAftMouthLabel ? (
         <g className="geometry-boom-mouth-label" aria-hidden="true">
           <circle cx={endCenter.x} cy={endCenter.y} r="5.5" />
-          <path d={`M${(endCenter.x + 7).toFixed(2)} ${endCenter.y.toFixed(2)}h20`} />
+          <path d={`M${(endCenter.x + 7).toFixed(2)} ${endCenter.y.toFixed(2)}h4`} />
           <text
-            x={endCenter.x + 30}
+            x={endCenter.x + 13}
             y={endCenter.y + 2.5}
-          >MOUTH / 開口</text>
+          >開口</text>
         </g>
       ) : null}
     </g>
@@ -519,14 +518,14 @@ function MastLayer({
           <title>真後ろでは見えない前後ベンドを、マスト上の高さ別奥行き量で表示</title>
           {aftShapeLens ? (
             <>
-              <text className="geometry-mast-depth-key-heading" x="18" y="48">BEND DEPTH / 奥行き</text>
+              <text className="geometry-mast-depth-key-heading" x="305" y="23">マストの曲がり（奥行き）</text>
               {aftReadings.map((reading, index) => {
-                const keyY = 62 + index * 14
+                const keyY = 39 + index * 15
                 return (
                   <g key={reading.level} className={`geometry-mast-depth-reading is-${reading.level}`}>
                     <circle cx={reading.screen.x} cy={reading.screen.y} r="3.2" />
-                    <circle className="geometry-mast-depth-key-dot" cx="20" cy={keyY} r="2.5" />
-                    <text x="28" y={keyY + 2.5}>
+                    <circle className="geometry-mast-depth-key-dot" cx="308" cy={keyY} r="2.5" />
+                    <text x="316" y={keyY + 2.5}>
                       {`${reading.label} · ${reading.millimeters.toFixed(0)} mm`}
                     </text>
                   </g>
@@ -1039,10 +1038,11 @@ function ProjectionPanel({
         />
         {view === 'aft' && aftDisplayMode === 'shape' && aftLuff && aftLeech ? (
           <g className="geometry-aft-edge-labels" aria-hidden="true">
-            <path d={`M${aftLuff.x.toFixed(2)} ${aftLuff.y.toFixed(2)}h-18`} />
-            <text x={aftLuff.x - 22} y={aftLuff.y + 2} textAnchor="end">LUFF / ラフ</text>
-            <path d={`M${aftLeech.x.toFixed(2)} ${aftLeech.y.toFixed(2)}h18`} />
-            <text x={aftLeech.x + 22} y={aftLeech.y + 2}>LEECH / リーチ</text>
+            {/* Each leader and its label must fit the 38-unit projection margin. */}
+            <path d={`M${aftLuff.x.toFixed(2)} ${aftLuff.y.toFixed(2)}h-9`} />
+            <text x={aftLuff.x - 12} y={aftLuff.y + 3} textAnchor="end">ラフ</text>
+            <path d={`M${aftLeech.x.toFixed(2)} ${aftLeech.y.toFixed(2)}h5`} />
+            <text x={aftLeech.x + 7} y={aftLeech.y + 3}>リーチ</text>
           </g>
         ) : null}
         {view === 'aft' ? (
@@ -1376,11 +1376,6 @@ function StripeComparison({
       <p>断面は同じ幅で重ね、最大位置は前縁から測ります。pt は割合の差、ねじれは下部が基点。≈ 0 は表示上、方向を判別できません。</p>
     </section>
   )
-}
-
-function formatMovePosition(control: ControlKey, value: number) {
-  if (control !== 'outhaul') return String(value)
-  return `${outhaulEaseMillimeters(value)} mm`
 }
 
 const MAST_BEND_LENS_SCALE = 20
@@ -1734,7 +1729,7 @@ export function BoatView({
         </div>
         <div className="geometry-head-tools">
           <span className="geometry-condition">
-            {geometryReference} · TWA {angle}° → AWA {result.apparentWindAngle.toFixed(1)}° · {windSpeed} kt · ブーム 中心線から {result.actual.main.angle.toFixed(1)}°
+            {geometryReference} · 真風 {angle}° / {windSpeed} kt → 見かけ風 {result.apparentWindAngle.toFixed(1)}° / {result.apparentWindSpeed.toFixed(1)} kt · ブーム {result.actual.main.angle.toFixed(1)}°
           </span>
           <div className="geometry-legend" aria-label="形状の凡例">
             <span><i className="legend-main" />メイン</span>

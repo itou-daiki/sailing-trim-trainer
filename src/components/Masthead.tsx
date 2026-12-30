@@ -1,15 +1,15 @@
+import type { ReactNode } from 'react'
 import { BOATS } from '../data/boats'
 import type { BoatClass } from '../domain/types'
 
 type MastheadProps = {
   boat: BoatClass
-  lesson: string
-  lessonTitle: string
+  children: ReactNode
   locked?: boolean
   onBoatChange: (boat: BoatClass) => void
 }
 
-export function Masthead({ boat, lesson, lessonTitle, locked = false, onBoatChange }: MastheadProps) {
+export function Masthead({ boat, children, locked = false, onBoatChange }: MastheadProps) {
   return (
     <header className="masthead">
       <a className="dit-lab" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）">
@@ -22,10 +22,7 @@ export function Masthead({ boat, lesson, lessonTitle, locked = false, onBoatChan
         </span>
       </a>
 
-      <div className="masthead-center">
-        <span className="eyebrow">{lesson}</span>
-        <span>{lessonTitle}</span>
-      </div>
+      {children}
 
       <div className="boat-switch" aria-label="艇種を選ぶ">
         {(Object.keys(BOATS) as BoatClass[]).map((id) => (
@@ -38,7 +35,6 @@ export function Masthead({ boat, lesson, lessonTitle, locked = false, onBoatChan
             key={id}
           >
             <span>{id}</span>
-            <small>{id === '420' ? 'YOUTH' : 'PERFORMANCE'}</small>
           </button>
         ))}
       </div>

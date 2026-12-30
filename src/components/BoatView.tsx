@@ -1,3 +1,5 @@
+import { FocusBoat } from './FocusBoat'
+import { path, outlinePoints } from './projectionPaths'
 import { useMemo, useState, type CSSProperties } from 'react'
 import {
   buildBoomGeometry,
@@ -29,7 +31,6 @@ import { formatMovePosition, deltaReading, LEVEL_LABELS, stripeReadings } from '
 import type { ComparisonMode, ControlMove, ShapeFocus as Focus } from '../domain/shapeComparison'
 import { ACTION_DIRECTIONS, CONTROL_LABELS } from '../domain/trimModel'
 import type {
-  ProjectedPoint,
   ProjectedSurface,
   ProjectionView,
   RigSurfaces,
@@ -46,7 +47,14 @@ import type {
   TrimResult,
 } from '../domain/types'
 
+export type ViewSettings = {
+  aft: AftDisplayMode
+  threeViews: boolean
+}
+
 type BoatViewProps = {
+  view: ViewSettings
+  onViewChange: (settings: ViewSettings) => void
   boat: BoatClass
   angle: number
   windSpeed: number
@@ -122,21 +130,6 @@ function createMapper(
   const fitView = view === 'aft' && !preserveAftSightline ? 'side' : view
   const fitted = fitProjection(all, width, height, fitView, view === 'aft' ? 38 : 18)
   return fitted
-}
-
-function path(points: Array<{ x: number; y: number }>, map: Mapper, close = false) {
-  const mapped = points.map(map)
-  if (mapped.length === 0) return ''
-  return `M${mapped.map((point) => `${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join('L')}${close ? 'Z' : ''}`
-}
-
-function outlinePoints(surface: ProjectedSurface) {
-  const rows = surface.rows
-  const lower = rows[0].points
-  const leech = rows.slice(1).map((row) => row.points.at(-1) as ProjectedPoint)
-  const top = [...rows.at(-1)!.points].reverse().slice(1)
-  const luff = [...rows].reverse().slice(1, -1).map((row) => row.points[0])
-  return [...lower, ...leech, ...top, ...luff]
 }
 
 function projectHullLine(
@@ -648,13 +641,13 @@ function SurfaceLayer({
           ))}
         </g>
       ) : null}
-      {!target && view === 'aft' && aftAnalysis && surface.sail === 'main' ? (
+      {!target && view === 'aft' && aftAnalysis && surface.sail === active.sail ? (
         <g className="geometry-aft-sail-edges" aria-hidden="true">
           <path className="geometry-aft-luff" d={path(surface.rows.map((row) => row.points[0]), map)} />
           <path className="geometry-aft-leech" d={path(surface.rows.map((row) => row.points.at(-1)!), map)} />
         </g>
       ) : null}
-      {!target && view === 'aft' && aftAnalysis && surface.sail === 'main' ? (
+      {!target && view === 'aft' && aftAnalysis && surface.sail === active.sail ? (
         <g className="geometry-aft-chord-guides" aria-hidden="true">
           {surface.rows.filter((row) => row.level).map((row) => (
             <path
@@ -702,7 +695,7 @@ function SurfaceLayer({
                 <circle className="geometry-draft-peak-core" cx={peak.x} cy={peak.y} r={selected ? 1.8 : 1.25} />
               </g>
             ) : null}
-            {!target && view === 'aft' && aftAnalysis && surface.sail === 'main' ? (
+            {!target && view === 'aft' && aftAnalysis && surface.sail === active.sail ? (
               <text className="geometry-aft-stripe-label" x={peak.x + 7} y={peak.y - 6}>
                 {row.level === 'lower' ? '25%' : row.level === 'middle' ? '50%' : '75%'}
               </text>
@@ -731,6 +724,7 @@ function ProjectionPanel({
   referenceMastBendProfile,
   aftDisplayMode,
   onAftDisplayModeChange,
+  onPick,
   clothState,
   expanded,
   onToggleExpanded,
@@ -747,6 +741,7 @@ function ProjectionPanel({
   referenceMastBendProfile: MastBendProfile
   aftDisplayMode: AftDisplayMode
   onAftDisplayModeChange: (mode: AftDisplayMode) => void
+  onPick?: (focus: Focus) => void
   clothState: MainClothState
   expanded: boolean
   onToggleExpanded: () => void
@@ -799,28 +794,13 @@ function ProjectionPanel({
         return { x: projected.x * AFT_SHAPE_LENS_SCALE, y: projected.y }
       }
     : rigProject
-  const actualProjected = view === 'aft'
-    ? (aftDisplayMode === 'shape'
-        ? [projectSurface(actual.main, view, boomAzimuthDegrees, project)]
-        : [
-            projectSurface(actual.jib, view, boomAzimuthDegrees, project),
-            projectSurface(actual.main, view, boomAzimuthDegrees, project),
-          ])
-    : [
-        projectSurface(actual.jib, view, boomAzimuthDegrees, project),
-        projectSurface(actual.main, view, boomAzimuthDegrees, project),
-      ]
-  const referenceProjected = view === 'aft'
-    ? (aftDisplayMode === 'shape'
-        ? [projectSurface(reference.main, view, boomAzimuthDegrees, project)]
-        : [
-            projectSurface(reference.jib, view, boomAzimuthDegrees, project),
-            projectSurface(reference.main, view, boomAzimuthDegrees, project),
-          ])
-    : [
-        projectSurface(reference.jib, view, boomAzimuthDegrees, project),
-        projectSurface(reference.main, view, boomAzimuthDegrees, project),
-      ]
+  const lens = view === 'aft' && aftDisplayMode === 'shape'
+  const sails = lens ? [active.sail] : ['jib', 'main'] as const
+  const projectRig = (surfaces: RigSurfaces) =>
+    sails.map(sail => projectSurface(surfaces[sail], view, boomAzimuthDegrees, project))
+  const actualProjected = projectRig(actual)
+  const referenceProjected = projectRig(reference)
+  const jibOnly = lens && active.sail === 'jib'
   const projectedBoomPoints = [
     ...boom.faces.flat(),
     ...boom.limitMarkFaces.flat(),
@@ -843,6 +823,14 @@ function ProjectionPanel({
     .map(project)
   const rigHardpoints = buildRigHardpoints(boat, mastBend, mastBendProfile)
   const projectedHullPoints = hull.allPoints.map(project)
+  if (onPick) {
+    return <FocusBoat
+      boat={boat} active={active} actual={actualProjected} reference={referenceProjected.find(surface => surface.sail === active.sail)!}
+      mode={referenceMode} onPick={onPick} aft={lens}
+      project={project} hull={hull} mast={actualMastGeometry} boom={boom}
+      onViewChange={onAftDisplayModeChange}
+    />
+  }
   const map = createMapper(
     [...actualProjected, ...referenceProjected],
     width,
@@ -851,7 +839,7 @@ function ProjectionPanel({
     boat,
     view === 'aft'
       ? (aftDisplayMode === 'shape'
-          ? [...projectedBoomPoints, ...projectedSailHeightMastPoints]
+          ? jibOnly ? [] : [...projectedBoomPoints, ...projectedSailHeightMastPoints]
           : [...projectedHullPoints, ...projectedBoomPoints, ...projectedMastPoints])
       : [...projectedHullPoints, ...projectedBoomPoints, ...projectedMastPoints],
     !(view === 'aft' && aftDisplayMode === 'shape'),
@@ -874,7 +862,7 @@ function ProjectionPanel({
     ...projectedBoomPoints,
     ...projectedMastPoints,
   ]
-  const aftCentreline = view === 'aft'
+  const aftCentreline = view === 'aft' && !jibOnly
     ? [
         { x: 0, y: Math.min(...aftBounds.map((point) => point.y)) },
         { x: 0, y: Math.max(...aftBounds.map((point) => point.y)) },
@@ -980,7 +968,7 @@ function ProjectionPanel({
             <path className="geometry-forestay" d={path(jibLuffAndHalyard, map)} />
           </>
         ) : null}
-        <MastLayer
+        {!jibOnly && <MastLayer
           mast={referenceMastGeometry}
           view={view}
           map={map}
@@ -991,7 +979,7 @@ function ProjectionPanel({
           reference
           referenceMode={referenceMode}
           bendMillimeters={mastBendMillimeters(boat, referenceMastBend)}
-        />
+        />}
         {orderedActual.map((surface) => (
           <SurfaceLayer
             key={surface.sail}
@@ -1016,6 +1004,7 @@ function ProjectionPanel({
             aftAnalysis={view === 'aft' && aftDisplayMode === 'shape'}
           />
         ))}
+        {!jibOnly && <>
         <MastLayer
           mast={actualMastGeometry}
           view={view}
@@ -1036,6 +1025,7 @@ function ProjectionPanel({
           coordinateProjector={project}
           showAftMouthLabel={view === 'aft' && aftDisplayMode === 'shape'}
         />
+        </>}
         {view === 'aft' && aftDisplayMode === 'shape' && aftLuff && aftLeech ? (
           <g className="geometry-aft-edge-labels" aria-hidden="true">
             {/* Each leader and its label must fit the 38-unit projection margin. */}
@@ -1050,7 +1040,7 @@ function ProjectionPanel({
             <rect x="12" y="11" width={aftDisplayMode === 'shape' ? 154 : 188} height="18" />
             <text x="20" y="23">
               {aftDisplayMode === 'shape'
-                ? `SHAPE LENS · WIDTH ×${AFT_SHAPE_LENS_SCALE}`
+                ? `${active.sail === 'main' ? 'メイン' : 'ジブ'} · 横幅 ×${AFT_SHAPE_LENS_SCALE}`
                 : 'STERN OBSERVATION · FULL RIG'}
             </text>
           </g>
@@ -1059,7 +1049,7 @@ function ProjectionPanel({
           <g className="geometry-shape-reading-key" aria-hidden="true">
             <rect x="12" y={height - 32} width="246" height="20" />
             <path d={`M20 ${height - 21}h25`} />
-            <text x="52" y={height - 18}>赤い曲線 − 点線 = セールの深さ</text>
+            <text x="52" y={height - 18}>ストライプと弦の間隔が帆の深さ</text>
           </g>
         ) : (
           <text x="14" y={height - 10} className="geometry-camera-note">{cameraNote}</text>
@@ -1120,17 +1110,7 @@ function diagnoseShapeDifference(
   }
 }
 
-function ShapeCheckRail({
-  active,
-  automatic,
-  onActiveChange,
-  onAutomatic,
-}: {
-  active: Focus
-  automatic: boolean
-  onActiveChange: (focus: Focus) => void
-  onAutomatic: () => void
-}) {
+function ShapeCheckRail({ active }: { active: Focus }) {
   const sailLabel = active.sail === 'main' ? 'メイン' : 'ジブ'
   const viewpoint = active.sail === 'main'
     ? 'ブーム中央の少し風上からヘッドへ'
@@ -1150,32 +1130,6 @@ function ShapeCheckRail({
         <li><b>04</b><span>上下差</span><small>ツイスト・入口／出口</small></li>
         <li><b>05</b><span>一操作</span><small>操作前と比較</small></li>
       </ol>
-      <div className="shape-check-focus">
-        <div className="shape-check-focus-row" aria-label="観察するセール">
-          <button type="button" className={automatic ? 'is-active' : ''} aria-pressed={automatic} onClick={onAutomatic}>操作連動</button>
-          {(['main', 'jib'] as const).map((sail) => (
-            <button
-              key={sail}
-              type="button"
-              className={!automatic && active.sail === sail ? 'is-active' : ''}
-              aria-pressed={!automatic && active.sail === sail}
-              onClick={() => onActiveChange({ ...active, sail })}
-            >{sail === 'main' ? 'メイン' : 'ジブ'}</button>
-          ))}
-        </div>
-        <div className="shape-check-focus-row is-level" aria-label="観察する高さ">
-          {(['lower', 'middle', 'upper'] as const).map((level) => (
-            <button
-              key={level}
-              type="button"
-              className={!automatic && active.level === level ? 'is-active' : ''}
-              aria-pressed={!automatic && active.level === level}
-              onClick={() => onActiveChange({ ...active, level })}
-            >{level === 'lower' ? '25%' : level === 'middle' ? '50%' : '75%'}</button>
-          ))}
-        </div>
-        <p><b>STRIPE = SHAPE</b><span>テルテール／リーチリボンは流れを確認</span></p>
-      </div>
     </section>
   )
 }
@@ -1305,6 +1259,72 @@ function moveDescription({ control, from, to, released }: ControlMove) {
   return released ? `${action}（${CONTROL_LABELS[released.control]} ${released.from} → 0 も含む）` : action
 }
 
+function FocusProfile({ active, actual, reference, mode, hasMove, onCompare }: {
+  active: Focus
+  actual: RigSurfaces
+  reference: RigSurfaces
+  mode: ComparisonMode
+  hasMove: boolean
+  onCompare: BoatViewProps['onComparisonModeChange']
+}) {
+  const { sail, level } = active
+  const before = measureStripe(reference[sail], level)
+  const after = measureStripe(actual[sail], level)
+  const delta = stripeChanges(before, after, level, mode)
+  const label = mode === 'previous' ? '操作前' : '基準形'
+  const selection = `${sail === 'main' ? 'メイン' : 'ジブ'} ${LEVEL_LABELS[level]}`
+  const rows = [
+    ['深さ', before.draftDepth * 100, after.draftDepth * 100, '%', delta.depth],
+    ['最大位置', before.draftPosition * 100, after.draftPosition * 100, '%', delta.position],
+    ['ねじれ', before.twist, after.twist, '°', delta.twist],
+  ] as const
+
+  return (
+    <section className={`focus-profile is-${sail} is-${mode}`}>
+      <div className="profile-title">
+        <h3>{selection}</h3>
+        <div role="group" className="switch" aria-label="比較する形">
+          <button type="button" aria-pressed={mode === 'previous'} disabled={!hasMove} onClick={() => onCompare('previous')}>操作前</button>
+          <button type="button" aria-pressed={mode === 'target'} onClick={() => onCompare('target')}>基準形</button>
+        </div>
+      </div>
+      <svg viewBox="0 -12 360 124" role="img" aria-label={`${selection}の断面`}>
+        <title>前縁から後縁へ。丸は最も深い位置。深さと最大位置を比べ、ねじれは角度で読みます。</title>
+        {[24, 102, 180, 258, 336].map((x, index) => (
+          <g key={x}>
+            <path d={`M${x} 3V84`} stroke="#c5d4e2" strokeDasharray="3 4" />
+            <text x={x} y="104" textAnchor="middle">{['前縁', '25%', '50%', '75%', '後縁'][index]}</text>
+          </g>
+        ))}
+        <path d="M24 80H336" stroke="#809ab3" />
+        <path d={profileAreaPath(getLevelRow(actual[sail], level))} fill="var(--sail-color)" opacity=".1" />
+        {[before, after].map((reading, i) => {
+          const x = PROFILE_LEFT + reading.draftPosition * (PROFILE_RIGHT - PROFILE_LEFT)
+          const y = PROFILE_CHORD_Y - reading.draftDepth * PROFILE_DEPTH_SCALE
+          return (
+            <g key={i} className={i ? 'line-now' : 'line-before'}>
+              <path d={profilePath(getLevelRow((i ? actual : reference)[sail], level))} fill="none" strokeWidth={i ? 3.5 : 2.5} />
+              <path d={`M${x} ${y}V80`} strokeWidth="1.5" />
+              <circle cx={x} cy={y} r={i ? 5 : 7} />
+            </g>
+          )
+        })}
+      </svg>
+      <table aria-label={`${selection}の${label}と現在`}>
+        <thead><tr><th scope="col">断面</th><th scope="col"><i className="line-before" />{label}</th><th scope="col"><i className="line-now" />現在</th><th scope="col">差</th></tr></thead>
+        <tbody>{rows.map(([title, from, to, unit, reading]) => (
+          <tr key={title}>
+            <th scope="row">{title}</th>
+            <td>{from.toFixed(1)}{unit}</td>
+            <td>{to.toFixed(1)}{unit}</td>
+            <td><strong>{reading.value}</strong><small>{reading.direction}</small></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </section>
+  )
+}
+
 function StripeComparison({
   active, actual, reference, mode, move, conditions, onSelect,
 }: {
@@ -1328,7 +1348,7 @@ function StripeComparison({
       <header>
         <h3 id="stripe-title">{sailLabel}の{label}との差</h3>
         <span><i />現在 <i className="is-dashed" />{label}</span>
-        <a href="#trim-controls">操作へ ↓</a>
+        <a href="#trim-controls">操作へ</a>
       </header>
       <p className="stripe-action">
         <span>{conditions} ｜ 現在 − {label}</span>
@@ -1672,6 +1692,8 @@ function MastResponsePanel({
 }
 
 export function BoatView({
+  view,
+  onViewChange,
   boat,
   angle,
   windSpeed,
@@ -1688,7 +1710,8 @@ export function BoatView({
   onComparisonModeChange,
   onShareShape,
 }: BoatViewProps) {
-  const [aftDisplayMode, setAftDisplayMode] = useState<AftDisplayMode>('boat')
+  const aftDisplayMode = view.aft
+  const setAftDisplayMode = (aft: AftDisplayMode) => onViewChange({ ...view, aft })
   const [expandedView, setExpandedView] = useState<ProjectionView | null>(null)
   const actualSurfaces = useMemo(
     () => buildRigSurfaces(boat, result.actual),
@@ -1717,33 +1740,46 @@ export function BoatView({
     ? 'WS DRAWING #5J · NORTH M-12'
     : 'WS 470-003 · NORTH N17-L26'
 
+  const projection = {
+    actual: actualSurfaces,
+    reference: referenceSurfaces,
+    active,
+    referenceMode: comparisonMode,
+    boat,
+    mastBend: result.actual.main.mastBend,
+    mastBendProfile: result.actual.main.mastBendProfile,
+    referenceMastBend:
+      comparisonMode === 'previous'
+        ? previousResult.actual.main.mastBend
+        : result.target.main.mastBend,
+    referenceMastBendProfile:
+      comparisonMode === 'previous'
+        ? previousResult.actual.main.mastBendProfile
+        : result.target.main.mastBendProfile,
+    aftDisplayMode,
+    onAftDisplayModeChange: setAftDisplayMode,
+    clothState,
+  }
+
   return (
     <section className="boat-view geometry-view" aria-labelledby="boat-view-title">
-      <div className="boat-view-head geometry-view-head">
-        <div className="section-heading light-heading">
-          <span className="section-index">B</span>
-          <div>
-            <p>上・横・後ろから比べる</p>
-            <h2 id="boat-view-title">{boat}のセール形状</h2>
-          </div>
+      <div className="view-toolbar" id="boat-view-title" tabIndex={-1} aria-label="帆と断面の選択">
+        <h2>{boat}の帆</h2>
+        <div className="switch" role="group" aria-label="観察するセール">
+          {(['main', 'jib'] as const).map(sail => (
+            <button key={sail} type="button" className={`sail-choice is-${sail}`}
+              aria-pressed={active.sail === sail} onClick={() => onFocusChange({ ...active, sail })}>
+              {sail === 'main' ? 'メイン' : 'ジブ'}
+            </button>
+          ))}
         </div>
-        <div className="geometry-head-tools">
-          <span className="geometry-condition">
-            {geometryReference} · 真風 {angle}° / {windSpeed} kt → 見かけ風 {result.apparentWindAngle.toFixed(1)}° / {result.apparentWindSpeed.toFixed(1)} kt · ブーム {result.actual.main.angle.toFixed(1)}°
-          </span>
-          <div className="geometry-legend" aria-label="形状の凡例">
-            <span><i className="legend-main" />メイン</span>
-            <span><i className="legend-jib" />ジブ</span>
-            <span><i className="legend-draft" />ストライプ／ピーク</span>
-            <span><i className="legend-black-band" />ブラックバンド</span>
-            <span><i className={`legend-reference is-${comparisonMode}`} />{referenceLabel}</span>
-          </div>
-          <div className="geometry-compare-switch" aria-label="三面図と断面に重ねる形">
-            <button type="button" title="三面図と断面に操作前の形を重ねる" className={comparisonMode === 'previous' ? 'is-active' : ''} disabled={!lastMove} aria-pressed={comparisonMode === 'previous'} onClick={() => onComparisonModeChange('previous')}>操作前</button>
-            <button type="button" title="三面図と断面に基準形を重ねる" className={comparisonMode === 'target' ? 'is-active' : ''} aria-pressed={comparisonMode === 'target'} onClick={() => onComparisonModeChange('target')}>基準形</button>
-          </div>
-          <button type="button" className="geometry-share-button" onClick={onShareShape}>この形を共有 ↗</button>
-        </div>
+        <button type="button" className="follow-sail" aria-pressed={automatic}
+          onClick={() => onFocusChange(automatic ? active : null)}>操作連動</button>
+        <button type="button" className="geometry-share-button" onClick={onShareShape}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M9 9H4v12h16V9h-5M12 15V3m-5 5 5-5 5 5" />
+          </svg>共有
+        </button>
       </div>
       {shareStatus ? <div className="geometry-share-status" role="status">
           {shareStatus.startsWith('共有URL: ') ? (
@@ -1754,37 +1790,12 @@ export function BoatView({
           ) : shareStatus}
         </div> : null}
 
-      <div className={`geometry-stage${expandedView ? ` is-expanded is-expanded-${expandedView}` : ''}`}>
-        {(['top', 'side', 'aft'] as const).map((view) => (
-          <ProjectionPanel
-            key={view}
-            view={view}
-            actual={actualSurfaces}
-            reference={referenceSurfaces}
-            active={active}
-            referenceMode={comparisonMode}
-            boat={boat}
-            mastBend={result.actual.main.mastBend}
-            mastBendProfile={result.actual.main.mastBendProfile}
-            referenceMastBend={
-              comparisonMode === 'previous'
-                ? previousResult.actual.main.mastBend
-                : result.target.main.mastBend
-            }
-            referenceMastBendProfile={
-              comparisonMode === 'previous'
-                ? previousResult.actual.main.mastBendProfile
-                : result.target.main.mastBendProfile
-            }
-            aftDisplayMode={aftDisplayMode}
-            onAftDisplayModeChange={setAftDisplayMode}
-            clothState={clothState}
-            expanded={expandedView === view}
-            onToggleExpanded={() => setExpandedView((current) => current === view ? null : view)}
-          />
-        ))}
+      <div className="sail-analysis">
+        <ProjectionPanel {...projection} view={aftDisplayMode === 'shape' ? 'aft' : 'side'}
+          expanded={false} onToggleExpanded={() => {}} onPick={onFocusChange} />
+        <FocusProfile active={active} actual={actualSurfaces} reference={referenceSurfaces}
+          mode={comparisonMode} hasMove={Boolean(lastMove)} onCompare={onComparisonModeChange} />
       </div>
-
       <StripeComparison
         active={active}
         conditions={`${boat}・真風 ${angle}° / ${windSpeed} kt`}
@@ -1794,13 +1805,29 @@ export function BoatView({
         move={lastMove}
         onSelect={onFocusChange}
       />
-      <ShapeCheckRail
-        active={active}
-        automatic={automatic}
-        onActiveChange={onFocusChange}
-        onAutomatic={() => onFocusChange(null)}
-      />
-
+      <details className="all-views" open={view.threeViews} onToggle={event => {
+        const threeViews = event.currentTarget.open
+        if (view.threeViews !== threeViews) onViewChange({ ...view, threeViews })
+      }}>
+        <summary>上・横・後ろの三面図を比べる</summary>
+        <p>{geometryReference} · 真風 {angle}° / {windSpeed} kt → 見かけ風 {result.apparentWindAngle.toFixed(1)}° / {result.apparentWindSpeed.toFixed(1)} kt · ブーム {result.actual.main.angle.toFixed(1)}°</p>
+        <div className="geometry-legend" aria-label="形状の凡例">
+          <span><i className="legend-main" />メイン</span>
+          <span><i className="legend-jib" />ジブ</span>
+          <span><i className="legend-draft" />ストライプ／ピーク</span>
+          <span><i className="legend-black-band" />ブラックバンド</span>
+          <span><i className={`legend-reference is-${comparisonMode}`} />{referenceLabel}</span>
+        </div>
+        {view.threeViews && <div className={`geometry-stage${expandedView ? ` is-expanded is-expanded-${expandedView}` : ''}`}>
+          {(['top', 'side', 'aft'] as const).map(view => (
+            <ProjectionPanel key={view} view={view} {...projection}
+              expanded={expandedView === view}
+              onToggleExpanded={() => setExpandedView(current => current === view ? null : view)}
+            />
+          ))}
+        </div>}
+      </details>
+      <ShapeCheckRail active={active} />
       <details className="measurement-detail">
         <summary>{active.sail === 'main' ? 'メイン' : 'ジブ'}・{LEVEL_LABELS[active.level]}の断面とマストを詳しく見る</summary>
         {lastMove && comparisonMode === 'previous' ? (

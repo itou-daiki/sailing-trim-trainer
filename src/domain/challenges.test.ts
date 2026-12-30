@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { assessAdjustment, buildChallengeSetup, TRIM_CHALLENGES } from './challenges'
+import { challengeFocus, assessAdjustment, buildChallengeSetup, TRIM_CHALLENGES } from './challenges'
 import { calculateTrim, targetControls } from './trimModel'
 
 describe('trim challenges', () => {
+  it('matches the observation point of the chock exercise', () => {
+    const drill = TRIM_CHALLENGES.find(c => c.id === 'chock-shape-420')!
+    expect(challengeFocus(drill)).toEqual({ sail: 'main', level: 'middle' })
+    expect(drill.evidence.statement).toContain('中部')
+  })
+
   it('scores a whole drag against its initial mark and ignores a return to that mark', () => {
     const drill = TRIM_CHALLENGES[0]
     const { controls } = buildChallengeSetup(drill)

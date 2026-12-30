@@ -5,14 +5,17 @@ import { calculateTrim, targetControls } from '../domain/trimModel'
 import type { ControlMove, ShapeFocus } from '../domain/shapeComparison'
 import { BoatView } from './BoatView'
 
-function renderBoatView(move?: ControlMove, focus?: ShapeFocus, reference: 'previous' | 'target' = move ? 'previous' : 'target') {
+function renderBoatView(move?: ControlMove, focus?: ShapeFocus, reference: 'previous' | 'target' = move ? 'previous' : 'target', aft: 'boat' | 'shape' = 'boat') {
   const baseline = targetControls('420', 90, 12)
-  const beforeControls = { ...baseline, vang: 20 }
-  const afterControls = { ...baseline, vang: 80 }
+  const control = move?.control ?? 'vang'
+  const beforeControls = { ...baseline, [control]: move?.from ?? 20 }
+  const afterControls = { ...baseline, [control]: move?.to ?? 80 }
   const before = calculateTrim('420', 90, 12, beforeControls)
   const after = calculateTrim('420', 90, 12, afterControls)
 
   return renderToStaticMarkup(createElement(BoatView, {
+    view: { aft, threeViews: true },
+    onViewChange: () => undefined,
     boat: '420',
     angle: 90,
     windSpeed: 12,
@@ -32,6 +35,30 @@ function renderBoatView(move?: ControlMove, focus?: ShapeFocus, reference: 'prev
 }
 
 describe('teaching-oriented before and after comparison', () => {
+  it('connects the selected jib stripe to the live profile and readings', () => {
+    const markup = renderBoatView(
+      { control: 'jibHeight', from: 20, to: 80 },
+      { sail: 'jib', level: 'middle' },
+      'previous',
+      'shape',
+    )
+    const aftPanel = markup.slice(markup.indexOf('geometry-panel-aft'))
+    expect(aftPanel).toContain('geometry-current geometry-jib is-active-sail')
+    expect(aftPanel).not.toContain('geometry-current geometry-main')
+    expect(markup).toContain('後方・横幅3倍のジブ、中部 50%を選択中')
+    expect(markup.includes('aria-label="ジブ 中部 50%の断面"')).toBe(true)
+    expect(markup).toContain('aria-label="ジブ 中部 50%の操作前と現在"')
+    expect(markup).toContain('aria-label="中部 50%を選択" aria-pressed="true"')
+    expect(markup).toContain('ジブの操作前との差')
+  })
+
+  it('shows the lower reference point and never implies it twisted', () => {
+    const markup = renderBoatView(undefined, { sail: 'main', level: 'lower' })
+    expect(markup.includes('aria-label="メイン 下部 25%の基準形と現在"')).toBe(true)
+    expect(markup).toContain('0°')
+    expect(markup).toContain('基点')
+  })
+
   it('uses the selected target for all three heights even after a move', () => {
     const move = { control: 'vang', from: 20, to: 80 } as const
     const focus = { sail: 'main', level: 'upper' } as const

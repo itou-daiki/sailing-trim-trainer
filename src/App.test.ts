@@ -35,6 +35,7 @@ describe('workspace tabs', () => {
     expect(markup).toContain('メイン・下部 25%の断面')
     expect(markup).toContain('7.5 mm')
     expect(markup).toContain('風を固定して一本だけ試す')
+    expect(markup.includes('風を固定して比較')).toBe(true)
   })
 
   it('opens a shared 470 on the puller stripe without suggesting a move has already happened', () => {

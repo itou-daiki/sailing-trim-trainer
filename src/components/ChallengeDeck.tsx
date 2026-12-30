@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import { CONTROL_LABELS } from '../domain/trimModel'
 import type { LearningProgress } from '../domain/progress'
 import type { ControlKey, TrimResult } from '../domain/types'
-import { compareShapeChange, focusForControl, LEVEL_LABELS, stripeReadings } from '../domain/shapeComparison'
-import { CHALLENGE_STAGE_LABELS, SHAPE_EVIDENCE_OPTIONS } from '../domain/challenges'
+import { compareShapeChange, LEVEL_LABELS, stripeReadings } from '../domain/shapeComparison'
+import { challengeFocus, CHALLENGE_STAGE_LABELS, SHAPE_EVIDENCE_OPTIONS } from '../domain/challenges'
 import type { PredictionConfidence, ShapeEvidence, TrimChallenge } from '../domain/challenges'
 
 export type ChallengePhase = 'preview' | 'practice' | 'reflect' | 'complete'
@@ -100,8 +100,7 @@ export function ChallengeDeck({
   const selectedEvidence = SHAPE_EVIDENCE_OPTIONS.find((option) => option.key === evidenceAnswer)
   const evidenceCorrect = evidenceAnswer === active.evidence.correct
   const activeRecord = progress.records[active.id]
-  const focus = active.prediction.correctControl === 'chock'
-    ? { sail: 'main', level: 'middle' } as const : focusForControl(active.prediction.correctControl)
+  const focus = challengeFocus(active)
   const changes = stripeReadings(compareShapeChange(startResult, result, focus), 'previous')
   const currentEfficiency = result.metrics.efficiency
 
@@ -110,11 +109,11 @@ export function ChallengeDeck({
   }, [active.id])
 
   return (
-    <section className="challenge-deck" aria-labelledby="challenge-title">
+    <section className="challenge-deck" data-phase={phase} aria-labelledby="challenge-title">
       <div className="challenge-index">
         <div className="challenge-index-head">
           <div>
-            <span>TRAINING LOG</span>
+            <span>問題場面</span>
             <strong>{completedCount} / {challenges.length} 完了</strong>
           </div>
           <div
@@ -130,6 +129,13 @@ export function ChallengeDeck({
           </div>
         </div>
 
+        <select className="quick-challenge" aria-label="問題場面を選ぶ" value={active.id} onChange={event => onSelect(event.target.value)}>
+          {challenges.map(challenge => (
+            <option key={challenge.id} value={challenge.id}>
+              {challenge.order}. {challenge.title}（{challenge.boat}）{progress.records[challenge.id]?.completed ? ' 済' : ''}
+            </option>
+          ))}
+        </select>
         <ol className="challenge-list">
           {challenges.map((challenge) => {
             const record = progress.records[challenge.id]
@@ -168,7 +174,7 @@ export function ChallengeDeck({
         <StepRail phase={phase} prediction={prediction} />
 
         <div className="challenge-criteria">
-          <div><span>LEARNING TARGET</span><p>{active.objective}</p></div>
+          <div><span>目標</span><p>{active.objective}</p></div>
           <div><span>達成条件 · {phase === 'preview' ? '残りの調整をゼロに' : `残りの調整 ${result.actions.length} 本`}</span><p>{active.successCriterion}</p></div>
         </div>
 
@@ -218,7 +224,7 @@ export function ChallengeDeck({
                 <p>{selectedOption.feedback}</p>
               </div>
             ) : !prediction ? (
-              <p className="prediction-wait">操作する前に一つ選びます。正解暗記ではなく、何を先に直すかの予想です。</p>
+              <p className="prediction-wait">最初に動かす一本を選びましょう。</p>
             ) : <p className="prediction-wait">正解を見る前に、いまの確信度を選びます。</p>}
 
             <button type="button" className="challenge-start" disabled={!prediction || !confidence} onClick={onStart}>
@@ -241,7 +247,7 @@ export function ChallengeDeck({
               {hintLevel > 0 ? (
                 <p><span>HINT {hintLevel}</span>{active.hints[hintLevel - 1]}</p>
               ) : (
-                <p><span>NO HINT</span>迷ったら、見る場所だけを一つ示します。</p>
+                <p>迷ったら、観察ヒントで見る場所を確認できます。</p>
               )}
               <button type="button" onClick={onRetry}>やり直す</button>
               <button type="button" onClick={onHint} disabled={hintLevel >= active.hints.length}>
@@ -254,7 +260,7 @@ export function ChallengeDeck({
         {phase === 'reflect' ? (
           <div className="reflection-block" aria-live="polite">
             <div className="reflection-head">
-              <span>SHAPE EVIDENCE / 形で説明</span>
+              <span>形で説明</span>
               <h3>基準範囲に戻った根拠は？</h3>
               <p>課題開始 → 現在（{moveCount}回） · {focus.sail === 'main' ? 'メイン' : 'ジブ'} {LEVEL_LABELS[focus.level]}</p>
               <div className="evidence-delta">
@@ -297,9 +303,9 @@ export function ChallengeDeck({
 
         {phase === 'complete' ? (
           <div className="challenge-complete" role="status">
-            <div className="completion-stamp"><span>TRIMMED</span><strong>{currentEfficiency.toFixed(1)}%</strong></div>
+            <div className="completion-stamp"><span>適合度</span><strong>{currentEfficiency.toFixed(1)}%</strong></div>
             <div>
-              <span>OUTER LOOP / 次の条件へ</span>
+              <span>次の条件へ</span>
               <h3>基準範囲へ戻せました</h3>
               <p>
                 {moveCount}回の操作で完了{assisted ? '（ヒント使用）' : ''}。

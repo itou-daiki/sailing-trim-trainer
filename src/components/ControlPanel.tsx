@@ -90,6 +90,7 @@ function ControlSlider({
   const rangeStyle = {
     '--range-value': `${value}%`,
     '--range-target': `${target}%`,
+    '--target-ratio': target / 100,
   } as CSSProperties
 
   return (
@@ -223,20 +224,7 @@ export function ControlPanel({
 
   return (
     <section className={locked ? 'control-panel is-locked' : 'control-panel'} aria-labelledby="controls-title">
-      <div className="control-panel-head">
-        <div className="section-heading">
-          <span className="section-index">C</span>
-          <div>
-            <p>TRIM CONTROLS</p>
-            <h2 id="controls-title">トリム操作</h2>
-          </div>
-        </div>
-        <div className="target-key">{locked ? '課題の条件を固定中' : <><i />細い印＝基準位置</>}</div>
-      </div>
-
-      <p className="automatic-scope">
-        シート角は自動。見かけ風とブーム角は推定艇速で変わります。操作値は目盛り（0〜100）、アウトホールはバンドからの距離です。
-      </p>
+      <div className="target-key"><a href="#boat-view-title">断面へ ↑</a>{locked ? '課題の条件を固定中' : <><i />細い印は基準位置</>}</div>
       <ControlGroup
         name={comparisonLock === 'free' ? '調整する順番' : '一本だけ比較'}
         note={locked
@@ -255,6 +243,7 @@ export function ControlPanel({
         onControlChangeEnd={onControlChangeEnd}
         onControlChange={onControlChange}
       />
+      <p className="automatic-scope">シート角は自動。操作は0〜100の目盛り、アウトホールはバンドからの距離です。</p>
       <p className="class-shape-note">{lastControl && OBSERVATION[lastControl]
         ? <><strong>実艇で確認</strong> {OBSERVATION[lastControl]}</>
         : <><strong>{boat}：</strong>{BOATS[boat].note}</>}</p>

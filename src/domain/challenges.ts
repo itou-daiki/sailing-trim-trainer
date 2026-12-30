@@ -1,6 +1,6 @@
 import { applyControlChange, targetControls } from './trimModel'
 import type { BoatClass, ControlKey, TrimControls, TrimResult } from './types'
-import type { ControlMove } from './shapeComparison'
+import { focusForControl, type ControlMove } from './shapeComparison'
 
 export type PredictionOption = {
   control: ControlKey
@@ -506,6 +506,13 @@ export const TRIM_CHALLENGES: TrimChallenge[] = [
 
 export function getChallenge(id: string | null | undefined) {
   return TRIM_CHALLENGES.find((challenge) => challenge.id === id)
+}
+
+// The chock drill asks about the middle stripe, while free practice starts at the foot.
+export function challengeFocus(challenge: TrimChallenge) {
+  return challenge.prediction.correctControl === 'chock'
+    ? { sail: 'main', level: 'middle' } as const
+    : focusForControl(challenge.prediction.correctControl)
 }
 
 export function assessAdjustment(

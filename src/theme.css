@@ -1,0 +1,114 @@
+/* dit-theme.js owns the OS preference and the explicit choice. */
+:root[data-theme="dark"] {
+  --dit-paper: #101d2c;
+  --dit-ground: #182c41;
+  --dit-selected: #1d405f;
+  --dit-ink: #edf5ff;
+  --dit-muted: #bdd0e3;
+  --dit-blue: #8fcaff;
+  --dit-deep: #d1eaff;
+  --dit-line: #425e79;
+  --dit-border: #829eb7;
+  --dit-focus: #ffce72;
+  --dit-accent: #ffb179;
+  --dit-action-fill: #1468b7;
+  --paper: var(--dit-ground);
+  --sail: var(--dit-paper);
+  --orange-dark: var(--dit-accent);
+  --main-stripe: #ffa473;
+  --jib-stripe: #62e1d5;
+  --comparison-line: #bacfea;
+  --instrument: #0a304b;
+}
+
+.dit-action { background: var(--dit-action-fill); border-color: var(--dit-action-fill); }
+.dit-action:hover:enabled { background: #06488f; color: white; }
+.stripe-comparison { --current-line: var(--main-stripe); }
+.stripe-comparison.is-jib { --current-line: var(--jib-stripe); }
+.stripe-comparison, .measurement-detail, .stripe-comparison button {
+  background: var(--dit-paper);
+}
+.stripe-comparison, .measurement-detail, .stripe-comparison .stripe-action { color: var(--dit-ink); }
+.stripe-action span, .stripe-comparison td small, .stripe-comparison p, .geometry-profile-title small { color: var(--dit-muted); }
+.stripe-comparison a, .practice-status .controls-link { color: var(--dit-blue); }
+
+/* Keep the instrument's light cloth and its dark ink together in both modes. */
+.focus-boat, .geometry-panel > svg {
+  --main-stripe: #c34517;
+  --jib-stripe: #007976;
+  --shape-reference: #704599;
+}
+.geometry-panel > svg, .geometry-inspector > svg { background-color: #f8faf7; --shape-reference: #704599; }
+.geometry-legend { color: var(--dit-muted); }
+.geometry-legend .legend-jib { border-color: var(--jib-stripe); }
+.geometry-legend .legend-main { border-color: var(--main-stripe); }
+.geometry-legend .legend-black-band { outline: 1px solid var(--dit-border); }
+.geometry-cloth-readout > :is(strong, p, small) { font: 500 14px/1.5 var(--dit-ui); }
+.geometry-cloth-readout > strong { font-weight: 700; }
+.shape-check-sequence :is(span, small), .mast-station :is(span small, small) { color: var(--dit-muted); }
+.trim-order li.is-first .trim-order-rank { background: var(--dit-accent); }
+.trim-order-clear > span { color: var(--instrument); }
+.mast-bend-label strong small { font-size: 11px; color: var(--dit-muted); }
+.mast-bend-label > span, .mast-bend-label strong { font-size: 12px; }
+.mast-bend-label > span { color: var(--dit-muted); }
+.geometry-panel-expand, .geometry-aft-mode-switch button {
+  background: var(--dit-paper); color: var(--dit-ink); border-color: var(--dit-border);
+}
+.geometry-panel-expand:is(:hover,[aria-pressed=true]), .geometry-aft-mode-switch button[aria-pressed=true] {
+  background: var(--dit-selected); color: var(--dit-deep); border-color: var(--dit-blue);
+}
+.geometry-aft-mode-switch { background: var(--dit-border); }
+.shape-check-sequence b { color: var(--dit-accent); }
+:is(.boat-switch, .course-presets) button:disabled:not(.is-active) { color: var(--dit-muted); opacity: 1; background: var(--dit-ground); }
+.geometry-course-notice { background: var(--dit-selected); color: var(--dit-ink); }
+.geometry-course-notice span { background: var(--instrument); color: white; }
+
+:root[data-theme="dark"] {
+  .masthead { border-color: var(--dit-border); }
+  .dit-action { border-color: var(--dit-blue); }
+  .trim-undo button:enabled { background: var(--dit-selected); border-color: var(--dit-blue); }
+  .range-wrap::before, .score-track { background: var(--dit-line); }
+  .geometry-view { --shape-reference: #d3afff; }
+  .focus-profile.is-previous { --before-color: var(--comparison-line); }
+  .focus-profile path[stroke-dasharray] { stroke: var(--dit-line); }
+  .line-before circle { fill: var(--dit-paper); }
+  .line-now circle { stroke: var(--dit-paper); }
+  .stripe-comparison.is-previous { --ref-line: var(--comparison-line); }
+  .geometry-legend .legend-reference.is-previous { border-color: var(--comparison-line); }
+
+  .coach-panel, .coach-panel.is-observation, .shape-check-sequence, .shape-check-sequence li::after,
+  .observation-key > div, .geometry-cloth-readout > :not(span) { background: var(--dit-ground); }
+  .trim-order li.is-first, .coach-glossary, .coach-action { background: var(--instrument); }
+  .coach-action, .coach-panel .section-heading h2, .shape-check-sequence span, .coach-glossary summary { color: var(--dit-ink); }
+  .coach-explanation, .observation-intro, .observation-key dd, .geometry-cloth-readout :is(p, small) { color: var(--dit-muted); }
+  .tone-good .coach-status span, .geometry-cloth-readout > strong { color: var(--jib-stripe); }
+  .geometry-cloth-readout.is-watch > strong, .shape-check-sequence b { color: var(--dit-accent); }
+
+  .challenge-steps li, .challenge-steps small, .practice-readout :is(span, small),
+  .challenge-sheet .prediction-wait, .challenge-sheet legend { color: var(--dit-muted); }
+  .challenge-steps li[aria-current] small { color: var(--dit-deep); }
+  .reflection-head, .practice-readout, .practice-readout > div, .hint-line, .evidence-delta,
+  .challenge-sheet :is(.prediction-response,.evidence-response) { background: var(--dit-ground); }
+  .challenge-sheet :is(h2,h3,strong), .practice-readout strong { color: inherit; }
+
+  /* Expanded measurements share the same current / previous colors as the workbench. */
+  .geometry-panel figcaption, .geometry-inspector, .geometry-stripe-readings > div,
+  .geometry-shape-diagnosis > div, .mast-load-paths, .mast-station, .mast-response-notes p,
+  .change-trace-card, .change-trace-card > svg, .mast-bend-trace, .mast-bend-trace > svg { background: var(--dit-ground); }
+  .geometry-stripe-readings .is-selected, .mast-load-paths span, .change-trace-deltas { background: var(--dit-selected); }
+  .geometry-panel figcaption :is(strong,small), .mast-response-notes :is(p,strong), .mast-station > span,
+  .geometry-inspector :is(h3,b,span,strong,small), .mast-load-paths span,
+  .change-trace-card :is(dt,dd,strong), .change-trace-deltas :is(span,strong) { color: var(--dit-ink); }
+  .geometry-panel figcaption small, .change-trace-card :is(dt,small), .mast-bend-label > span,
+  .geometry-stripe-readings :is(small,em), .geometry-inspector p { color: var(--dit-muted); }
+  .mast-response-panel, .mast-station-readout, .geometry-stage, .geometry-cloth-readout { background: var(--dit-line); }
+  .mast-station > strong, .mast-load-paths b, .change-trace-deltas small { color: var(--dit-accent); }
+  .change-trace-card { --trace: var(--comparison-line); }
+  .change-trace-card.is-after, .mast-bend-trace.is-after { --trace: var(--main-stripe); }
+  .change-trace-card.is-after.is-jib { --trace: var(--jib-stripe); }
+  .change-trace-card figcaption span, .mast-bend-label strong { color: var(--trace); }
+  .change-trace-grid { stroke: var(--dit-line); }
+  .change-trace-card svg text { fill: var(--dit-muted); }
+  .change-trace-line, .change-trace-depth, .mast-bend-curve, .mast-bend-measure { stroke: var(--trace); }
+  .change-trace-peak, .mast-bend-point { fill: var(--trace); }
+}

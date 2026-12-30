@@ -10,23 +10,6 @@
   --suite-type: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
 }
 
-.dit-lab {
-  display: grid;
-  place-content: center;
-  flex: none;
-  width: 50px;
-  height: 50px;
-  overflow: hidden;
-  border-radius: 5px;
-  background: white;
-}
-
-.dit-lab img {
-  width: 84px;
-  height: 84px;
-  max-width: none;
-}
-
 :is(a, button, input, select, summary, textarea):focus-visible {
   outline: 3px solid var(--suite-title);
   outline-offset: 2px;
@@ -2300,13 +2283,6 @@ footer {
 }
 
 footer p { margin: 0; }
-
-.footer-credit {
-  color: var(--aqua);
-  font-family: var(--mono);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-}
 
 @media (max-width: 1240px) {
   .challenge-deck {
@@ -7208,7 +7184,6 @@ main { padding: 0 0 36px; }
 .auto-trim-readout small { font: 500 12px/1.5 var(--suite-type); color: #dbe4ef; }
 .auto-trim-readout b, .auto-trim-readout .is-boom strong { color: #8dcaff; }
 .challenge-deck, .live-visual-column, .control-panel, .model-note, .practice-library, .coach-panel {
-  color-scheme: light;
   color: var(--ink);
 }
 .practice-library.is-tabbed .practice-library-head, .challenge-sheet-head, .challenge-criteria, .control-panel {
@@ -7241,7 +7216,6 @@ main { padding: 0 0 36px; }
   .auto-trim-readout small { font-size: 10px; letter-spacing: 0; }
 }
 @media (max-width: 365px) {
-  .brand small { display: none; }
   .boat-switch button { padding-inline: 6px; }
   .field-range > small { font-size: 10px; }
 }
@@ -7261,39 +7235,6 @@ main { padding: 0 0 36px; }
   .geometry-head-tools { flex-wrap: wrap; }
   .field-range > small { font-size: clamp(9px, 2.6vw, 11px); }
 }
-@media (prefers-color-scheme: dark) {
-  .live-control-column .control-panel, .challenge-sheet, .practice-library.is-tabbed .practice-library-head {
-    color-scheme: dark;
-    --ink: #e7eef9;
-    --paper: #192b40;
-    --sail: #20374f;
-    --line: #40546b;
-    --muted: #c2d1e0;
-    background: var(--paper);
-    color: var(--ink);
-  }
-  .control-panel :is(.control-slider, .automatic-scope, .class-shape-note),
-  .challenge-sheet :is(.challenge-criteria > div, .challenge-steps li, .challenge-steps li.is-reached) {
-    color: var(--ink);
-    background: var(--sail);
-  }
-  .control-panel :is(.control-priority,.control-title,.range-wrap),
-  .challenge-sheet :is(.challenge-complete, .prediction-response, .evidence-response, .practice-readout, .reflection-head, .hint-line) {
-    --ink: #172b42;
-    --sail: #fff;
-    --muted: #556070;
-  }
-  .control-panel :is(.control-title strong, .control-title small, .control-title output, .range-ends, .control-group legend small),
-  .challenge-sheet :is(.challenge-sheet-head p, .challenge-steps small, .challenge-criteria p, .challenge-criteria span, .prediction-wait),
-  .practice-library-head p { color: #c2d1e0; }
-  .challenge-sheet .challenge-number, .practice-library-head > span { color: #8dcaff; }
-  .challenge-sheet :is(.prediction-options,.confidence-options,.evidence-options) button,
-  .challenge-sheet .challenge-complete, .practice-status .controls-link { color: #172b42; background: #f6f9fd; }
-  .practice-status .controls-link { padding-inline: 10px; }
-  .challenge-sheet :is(.prediction-options,.confidence-options,.evidence-options) button :is(span, small) { color: #556070; }
-  .control-panel .range-wrap { --ink: #8dcaff; }
-}
-
 @media (max-width: 720px) {
   .challenge-steps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .challenge-steps li { min-width: 0; padding: 8px 1px; display: grid; justify-items: center; gap: 4px; }

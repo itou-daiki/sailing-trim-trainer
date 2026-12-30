@@ -1,7 +1,36 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import entry from '../index.html?raw'
 import App from './App'
+
+describe('shared header and footer', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('sets the theme synchronously before the first stylesheet on subpath deployments', () => {
+    const head = entry.split('</head>')[0]
+    const script = '<script src="/dit-theme.js"></script>'
+    expect(head.match(/dit-theme\.js/g)).toHaveLength(1)
+    expect(head).toContain(script)
+    expect(head).toContain('href="/dit-chrome.css"')
+    expect(head.indexOf(script)).toBeLessThan(head.indexOf('rel="stylesheet"'))
+  })
+
+  it.each(['', '?challenge=chock-shape-420'])('keeps the shared controls unique across modes (%s)', search => {
+    vi.stubGlobal('window', { location: { search } })
+    const markup = renderToStaticMarkup(createElement(App))
+    const header = markup.match(/<header class="masthead">[\s\S]*?<\/header>/)?.[0] ?? ''
+    const footer = markup.match(/<footer>[\s\S]*?<\/footer>/)?.[0] ?? ''
+    expect(markup.match(/data-dit-logo/g)).toHaveLength(1)
+    expect(header).toMatch(/<a [^>]*data-dit-logo[^>]*href="https:\/\/dit-lab.jp\/"[^>]*><img [^>]*dit-lab.svg" alt="Dit-Lab\."/)
+    expect(markup.match(/data-dit-theme-toggle/g)).toHaveLength(1)
+    expect(header).toMatch(/<button type="button" data-dit-theme-toggle="" aria-label="ダークモード" aria-pressed="false"/)
+    expect(markup.match(/Created by Dit-Lab,\(Daiki ITO\)/g)).toHaveLength(2)
+    for (const [place, region] of Object.entries({ header, footer })) {
+      expect(region).toContain(`data-dit-credit="${place}" href="https://dit-lab.jp/profile/">Created by Dit-Lab,(Daiki ITO)</a>`)
+    }
+  })
+})
 
 describe('workspace tabs', () => {
   afterEach(() => vi.unstubAllGlobals())

@@ -808,7 +808,7 @@ function App() {
 
       <footer>
         <span>TRIM NOTE / TRAINING BUILD 0.22.4</span>
-        <span className="footer-credit">Created by Dit-Lab,(Daiki ITO)</span>
+        <a data-dit-credit="footer" href="https://dit-lab.jp/profile/">Created by Dit-Lab,(Daiki ITO)</a>
         <p>タック、ジャイブ、レース戦術を扱わず、420 / 470のセール形状づくりに集中しています。</p>
       </footer>
     </div>

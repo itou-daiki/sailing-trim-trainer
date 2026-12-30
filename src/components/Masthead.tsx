@@ -12,19 +12,21 @@ type MastheadProps = {
 export function Masthead({ boat, children, locked = false, onBoatChange }: MastheadProps) {
   return (
     <header className="masthead">
-      <a className="dit-lab" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）">
-        <img src={`${import.meta.env.BASE_URL}dit-lab.png`} alt="" />
-      </a>
-      <a className="brand" href="#top">
-        <span>
-          <strong>TRIM NOTE</strong>
-          <small>420・470 セールトリム練習</small>
-        </span>
-      </a>
+      <div className="app-identity">
+        <a data-dit-logo="" href="https://dit-lab.jp/">
+          <img src={`${import.meta.env.BASE_URL}dit-lab.svg`} alt="Dit-Lab." />
+        </a>
+        <div>
+          <a className="brand" href="#top" aria-label="TRIM NOTE 420・470 セールトリム練習">
+            <strong>TRIM NOTE</strong>
+          </a>
+          <a data-dit-credit="header" href="https://dit-lab.jp/profile/">Created by Dit-Lab,(Daiki ITO)</a>
+        </div>
+      </div>
 
       {children}
 
-      <div className="boat-switch" aria-label="艇種を選ぶ">
+      <div className="boat-switch" role="group" aria-label="艇種を選ぶ">
         {(Object.keys(BOATS) as BoatClass[]).map((id) => (
           <button
             type="button"
@@ -38,6 +40,7 @@ export function Masthead({ boat, children, locked = false, onBoatChange }: Masth
           </button>
         ))}
       </div>
+      <button type="button" data-dit-theme-toggle="" aria-label="ダークモード" aria-pressed="false" />
     </header>
   )
 }

@@ -73,6 +73,17 @@ export function focusForControl(control?: ControlKey): ShapeFocus {
   return CONTROL_FOCUS[control ?? 'cunningham'] ?? DEFAULT_FOCUS
 }
 
+export function sectionLabel({ sail, level }: ShapeFocus) {
+  return `${sail === 'jib' ? 'ジブ' : 'メイン'}${LEVEL_LABELS[level]}`
+}
+
+export function sectionPrompt(focus: ShapeFocus, mode: 'free' | 'challenge') {
+  if (mode === 'free' && focus.sail === 'main' && focus.level === 'upper') {
+    return 'バングを動かして上部のねじれを比較'
+  }
+  return `一本動かして${sectionLabel(focus)}の形を比較`
+}
+
 export function compareShapeChange(
   before: TrimResult,
   after: TrimResult,
@@ -131,8 +142,7 @@ export function moveSummary(
   mode: ComparisonMode,
 ) {
   const readings = stripeReadings(compareShapeChange(before, after, focus, mode), mode)
-  const sail = focus.sail === 'jib' ? 'ジブ' : 'メイン'
-  const section = `${sail}${LEVEL_LABELS[focus.level]}`
+  const section = sectionLabel(focus)
   const twist = move.control === 'vang' || (focus.sail === 'jib' && focus.level !== 'lower')
   if (twist && focus.level === 'lower') return `${section}はねじれの基点`
   const position = move.control === 'cunningham' && focus.sail === 'main'

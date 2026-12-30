@@ -1,8 +1,44 @@
 import { describe, expect, it } from 'vitest'
-import { labSnapshotUrl, parseLabSnapshot } from './labShare'
+import { labSnapshotUrl, parseLabSnapshot, sameLabSettings } from './labShare'
 import { targetControls } from './trimModel'
 
 describe('shape lab sharing', () => {
+  const oldLink = 'mode=lab&boat=420&twa=45&tws=10&vang=50&cunningham=20&outhaul=70&chock=25&jibHeight=50'
+
+  it('keeps the chosen section without adding history or changing old control fields', () => {
+    const received = parseLabSnapshot(oldLink)!
+    for (const sail of ['main', 'jib'] as const) {
+      for (const level of ['upper', 'middle', 'lower'] as const) {
+        const section = { sail, level }
+        const url = new URL(labSnapshotUrl('https://example.org/?section=old#controls', { ...received, section }))
+        expect(url.search).toBe('?' + oldLink + '&section=' + sail + '-' + level)
+        expect(parseLabSnapshot(url.search)).toEqual({ ...received, section })
+      }
+    }
+  })
+
+  it.each(['jib-lower-extra', 'main-other', 'other-upper', 'main-upper&section=jib-lower', ''])(
+    'ignores an unusable optional section %s while preserving the legacy setup', (section) => {
+      expect(parseLabSnapshot(oldLink + '&section=' + section)).toEqual(parseLabSnapshot(oldLink))
+    },
+  )
+
+  it('only labels the original settings as shared, regardless of the viewing height', () => {
+    const received = parseLabSnapshot(oldLink)!
+    const copy = parseLabSnapshot(oldLink + '&section=main-middle')!
+    expect(sameLabSettings(received, copy)).toBe(true)
+    expect(sameLabSettings(received, { ...copy, boat: '470' })).toBe(false)
+    expect(sameLabSettings(received, { ...copy, angle: 90 })).toBe(false)
+    expect(sameLabSettings(received, { ...copy, windSpeed: 4 })).toBe(false)
+    for (const key of ['vang', 'cunningham', 'outhaul', 'chock', 'jibHeight'] as const) {
+      expect(sameLabSettings(received, { ...copy, controls: { ...copy.controls, [key]: 99 } })).toBe(false)
+    }
+    const other = { boat: '470', angle: 90, windSpeed: 8, controls: targetControls('470', 90, 8) } as const
+    for (const key of ['forePuller', 'aftPuller', 'jibLeadForeAft'] as const) {
+      expect(sameLabSettings(other, { ...other, controls: { ...other.controls, [key]: 37 } })).toBe(false)
+    }
+  })
+
   const rigNoteWinds = Array.from({ length: 15 }, (_, i) => i + 4)
   it.each(rigNoteWinds)('preserves all RIG NOTE chock and signed puller marks at %i kt', speed => {
     for (const boat of ['420', '470'] as const) {

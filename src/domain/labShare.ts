@@ -1,5 +1,6 @@
 import { WIND_ANGLE, WIND_SPEED } from './course'
 import { applyControlChange, targetControls } from './trimModel'
+import type { ShapeFocus } from './shapeComparison'
 import type { BoatClass, ControlKey, TrimControls } from './types'
 
 export type LabSnapshot = {
@@ -7,6 +8,7 @@ export type LabSnapshot = {
   angle: number
   windSpeed: number
   controls: TrimControls
+  section?: ShapeFocus
 }
 
 const COMMON_CONTROLS: ControlKey[] = ['vang', 'cunningham', 'outhaul']
@@ -20,6 +22,20 @@ function numberInRange(value: string | null, min: number, max: number) {
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed < min || parsed > max) return undefined
   return parsed
+}
+
+// A section is a viewing preference. A bad hint must not discard a valid setup.
+function parseSection(params: URLSearchParams): ShapeFocus | undefined {
+  const values = params.getAll('section')
+  if (values.length !== 1) return
+  const [sail, level, extra] = values[0].split('-')
+  if (extra !== undefined || (sail !== 'main' && sail !== 'jib')) return
+  if (level === 'lower' || level === 'middle' || level === 'upper') return { sail, level }
+}
+
+export function sameLabSettings(shared: LabSnapshot, current: LabSnapshot) {
+  return shared.boat === current.boat && shared.angle === current.angle && shared.windSpeed === current.windSpeed &&
+    [...COMMON_CONTROLS, ...CLASS_CONTROLS[shared.boat]].every(key => shared.controls[key] === current.controls[key])
 }
 
 export function parseLabSnapshot(search: string): (LabSnapshot & { releasedForePuller?: number }) | undefined {
@@ -43,7 +59,9 @@ export function parseLabSnapshot(search: string): (LabSnapshot & { releasedForeP
     controls = applyControlChange(controls, key, Math.round(value))
   }
 
-  const snapshot = { boat: rawBoat, angle, windSpeed, controls } satisfies LabSnapshot
+  const snapshot: LabSnapshot = { boat: rawBoat, angle, windSpeed, controls }
+  const section = parseSection(params)
+  if (section) snapshot.section = section
   const fore = Number(params.get('forePuller'))
   return rawBoat === '470' && controls.aftPuller > 0 && fore > 0
     ? { ...snapshot, releasedForePuller: fore }
@@ -52,8 +70,8 @@ export function parseLabSnapshot(search: string): (LabSnapshot & { releasedForeP
 
 // Shared shapes carry no source id. Only explain the RIG NOTE conversion
 // for values consistent with its template, without claiming provenance.
-export function matchesRigTemplate({ boat, angle, controls }: LabSnapshot) {
-  return angle === 45 && controls.vang === 50 && controls.cunningham === 20 &&
+export function matchesRigTemplate({ boat, angle, controls, section }: LabSnapshot) {
+  return !section && angle === 45 && controls.vang === 50 && controls.cunningham === 20 &&
     controls.outhaul === 70 && (boat === '420' ? controls.jibHeight : controls.jibLeadForeAft) === 50
 }
 
@@ -75,5 +93,6 @@ export function labSnapshotUrl(currentHref: string, snapshot: LabSnapshot) {
   for (const key of [...COMMON_CONTROLS, ...CLASS_CONTROLS[snapshot.boat]]) {
     url.searchParams.set(key, String(Math.round(controls[key])))
   }
+  if (snapshot.section) url.searchParams.set('section', `${snapshot.section.sail}-${snapshot.section.level}`)
   return url.toString()
 }

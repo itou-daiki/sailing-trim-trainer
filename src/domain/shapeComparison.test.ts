@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { calculateTrim, targetControls } from './trimModel'
-import { compareShapeChange, controlRestriction, controlMove, focusForControl, moveSummary, stripeReadings } from './shapeComparison'
+import { compareShapeChange, controlRestriction, controlMove, focusForControl, moveSummary, sectionPrompt, stripeReadings } from './shapeComparison'
 
 describe('shape comparison', () => {
+  it('only suggests the first vang experiment in free practice at the upper main', () => {
+    expect(sectionPrompt(focusForControl('vang'), 'free')).toContain('バング')
+    expect(sectionPrompt(focusForControl('vang'), 'challenge')).not.toContain('バング')
+    expect(sectionPrompt({ sail: 'main', level: 'middle' }, 'challenge')).toContain('メイン中部 50%')
+    expect(sectionPrompt({ sail: 'jib', level: 'upper' }, 'free')).toContain('ジブ上部 75%')
+  })
+
   it('rounds either sign consistently when mesh projection introduces floating point noise', () => {
     for (const sign of [1, -1]) {
       for (const noise of [0, -1e-13, 1e-13]) {

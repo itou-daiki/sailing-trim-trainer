@@ -6,6 +6,17 @@ import App from './App'
 describe('workspace tabs', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('opens the shared jib section against the model without fabricating a previous move', () => {
+    vi.stubGlobal('window', { location: {
+      search: '?mode=lab&boat=470&twa=45&tws=10&vang=50&cunningham=20&outhaul=70&forePuller=0&aftPuller=35&jibLeadForeAft=50&section=jib-upper',
+    } })
+    const markup = renderToStaticMarkup(createElement(App))
+    expect(markup.includes('aria-label="ジブ 上部 75%の基準形と現在"')).toBe(true)
+    expect(markup.includes('モデル値')).toBe(true)
+    expect(markup.includes('RIG NOTE から')).toBe(false)
+    expect(markup).toMatch(/<button[^>]+disabled=""[^>]*>操作前<\/button>/)
+  })
+
   it('shows the correction when a legacy link requests both 470 pullers', () => {
     vi.stubGlobal('window', { location: {
       search: '?mode=lab&boat=470&twa=45&tws=4&vang=50&cunningham=20&outhaul=70&forePuller=65&aftPuller=60&jibLeadForeAft=50',

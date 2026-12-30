@@ -67,7 +67,7 @@ describe('teaching-oriented before and after comparison', () => {
     expect(target).toContain('現在 − 基準形')
     expect(target).not.toContain('閉じた')
     expect(target.match(/class="stripe-reference is-target"/g)).toHaveLength(3)
-    expect(target).toContain('MEASURED SECTION')
+    expect(target.includes('モデルによる断面')).toBe(true)
     expect(target).not.toContain('CHANGE TRACE / 操作前後')
   })
 
@@ -126,7 +126,8 @@ describe('teaching-oriented before and after comparison', () => {
   it('shows the measured target comparison before the first control move', () => {
     const markup = renderBoatView()
 
-    expect(markup).toContain('MEASURED SECTION')
+    expect(markup.includes('モデルによる断面')).toBe(true)
+    expect(markup.includes('MEASURED SECTION')).toBe(false)
     expect(markup).toContain('一本動かすと比較できます。')
     expect(markup).not.toContain('CHANGE TRACE / 操作前後')
   })

@@ -1204,7 +1204,7 @@ function SectionInspector({
   return (
     <div className="geometry-inspector" aria-live="polite">
       <div className="geometry-profile-title">
-        <span>MEASURED SECTION</span>
+        <span>モデルによる断面</span>
         <strong>{sailLabel}・{LEVEL_LABELS[active.level]}</strong>
         <small>{referenceMode === 'target' ? 'この風での基準形との差' : '操作前からの変化'}</small>
         <div className="geometry-shape-diagnosis" aria-label={`${sailLabel}${LEVEL_LABELS[active.level]}の形状診断`}>
@@ -1311,7 +1311,14 @@ function FocusProfile({ active, actual, reference, mode, hasMove, onCompare }: {
         })}
       </svg>
       <table aria-label={`${selection}の${label}と現在`}>
-        <thead><tr><th scope="col">断面</th><th scope="col"><i className="line-before" />{label}</th><th scope="col"><i className="line-now" />現在</th><th scope="col">差</th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">モデル値</th>
+            <th scope="col"><i className="line-before" />{label}</th>
+            <th scope="col"><i className="line-now" />現在</th>
+            <th scope="col">{label}との差</th>
+          </tr>
+        </thead>
         <tbody>{rows.map(([title, from, to, unit, reading]) => (
           <tr key={title}>
             <th scope="row">{title}</th>
@@ -1783,7 +1790,7 @@ export function BoatView({
       </div>
       {shareStatus ? <div className="geometry-share-status" role="status">
           {shareStatus.startsWith('共有URL: ') ? (
-            <label>URLを選んでコピーしてください
+            <label>設定と選択断面のURLをコピーしてください。操作履歴は含みません。
               <textarea readOnly rows={3} style={{ width: '100%' }} value={shareStatus.slice('共有URL: '.length)}
                 onFocus={event => event.currentTarget.select()} />
             </label>
